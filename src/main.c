@@ -42,14 +42,6 @@ Color color_linterp(Color a, Color b, float perc) {
     };
 }
 
-Color color_linterp_hsv(Color a, Color b, float perc) {
-    Vector3 a_hsv_vec, b_hsv_vec = (ColorToHSV(a), ColorToHSV(b));
-    Color a_hsv = {a_hsv_vec.x, a_hsv_vec.y, a_hsv_vec.z};
-    Color b_hsv = {b_hsv_vec.x, b_hsv_vec.y, b_hsv_vec.z};
-    Color res_hsv = color_linterp(a_hsv, b_hsv, perc);
-    return ColorFromHSV(res_hsv.r, res_hsv.g, res_hsv.b);
-}
-
 
 // Dir
 typedef enum {
@@ -88,10 +80,10 @@ Rectangle vec2i_get_rect(Vec2i *pos, const Vec2i *world_size) {
     int cell_size = vec2i_get_cell_size(world_size);
     Rectangle drawable = vec2i_get_drawable_rect(world_size);
     return (Rectangle){
-        pos->x * cell_size + 1 + drawable.x,
-        pos->y * cell_size + 1 + drawable.y,
-        cell_size - 1,
-        cell_size - 1
+        pos->x * cell_size + drawable.x,
+        pos->y * cell_size + drawable.y,
+        cell_size,
+        cell_size,
     };
 }
 
@@ -183,6 +175,11 @@ int snake_is_eating_itself(Snake *snake) {
     return false;
 }
 
+int snake_is_eating_wall(Snake *snake) {
+    Vec2i head = snake->pos[0];
+    return head.x < 0 || head.x >= WORLD_WIDTH || head.y < 0 || head.y >= WORLD_HEIGHT;
+}
+
 
 // Snake Game
 typedef struct {
@@ -199,14 +196,20 @@ SnakeGame snakegame_new() {
 
 void snakegame_draw(SnakeGame *game) {
     BeginDrawing();
-        ClearBackground(GRAY);
-            DrawRectangleRounded(vec2i_get_drawable_rect(&WORLD_SIZE), 0.05, 4, RAYWHITE);
+        ClearBackground(DARKGRAY);
+        DrawRectangleRec(vec2i_get_drawable_rect(&WORLD_SIZE), LIGHTGRAY);
+        for (int x = 0; x < WORLD_WIDTH; x++)
+            for (int y = 0; y < WORLD_HEIGHT; y++) {
+                Vec2i pos = {x, y};
+                Rectangle rect = vec2i_get_rect(&pos, &WORLD_SIZE);
+                DrawRectangleRec((Rectangle){rect.x, rect.y, rect.width - 1, rect.height - 1}, RAYWHITE);
+            }
         for (int i = 0; i < game->snake.len; i++) {
             float perc = (float)i / (game->snake.len - 1);
             Color seg_color = color_linterp((Color){0, 56, 168, 255}, (Color){214, 2, 112, 255}, perc);
-            DrawRectangleRounded(vec2i_get_rect(&game->snake.pos[i], &WORLD_SIZE), 0.3, 6, seg_color);
+            DrawRectangleRec(vec2i_get_rect(&game->snake.pos[i], &WORLD_SIZE), seg_color);
         }
-        DrawRectangleRounded(vec2i_get_rect(&game->apple, &WORLD_SIZE), 0.2, 6, RED);
+        DrawRectangleRec(vec2i_get_rect(&game->apple, &WORLD_SIZE), RED);
     EndDrawing();
 }
 
@@ -216,6 +219,7 @@ void snakegame_move_apple(SnakeGame *game) {
         rand() % WORLD_HEIGHT,
     };
 }
+
 
 int main(void) {
     GameState state = main_menu;
@@ -240,8 +244,10 @@ int main(void) {
             case main_menu:
                 BeginDrawing();
                     ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
+                    DrawText("snake", half_width - 60, 120, 50, RED);
+                    DrawText("school project written in c, using raylib+raygui", half_width - 160, 180, 20, GRAY);
                     if (
-                        GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 120, 30}), "#119#start")
+                        GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 120, 30}), "#131#start")
                         || IsKeyPressed(KEY_ENTER)
                     ) {
                         state = maingame;
@@ -249,6 +255,7 @@ int main(void) {
                     if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 120, 30}), "#159#exit")) {
                         CloseWindow();
                     }
+                    GuiLabel(gui_center_rect((Rectangle){half_width, GetScreenHeight() - 60, 120, 30}), "lspvpsko game");
                 EndDrawing();
                 break;
             case maingame:
@@ -262,8 +269,13 @@ int main(void) {
                         snake_make_longer(&game.snake);
                     }
                     snakegame_draw(&game);
-                    if (snake_is_eating_itself(&game.snake))
+                    if (snake_is_eating_itself(&game.snake) || snake_is_eating_wall(&game.snake)) {
                         state = gameover;
+                        game.snake.dir = right;
+                        game.snake.len = 3;
+                        memcpy(game.snake.pos, default_pos, sizeof(default_pos));
+                        snakegame_move_apple(&game);
+                    }
                     rotations_allowed = 1;
                     prev_upd_time = GetTime();
                 } else {
@@ -274,15 +286,15 @@ int main(void) {
                 BeginDrawing();
                     ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
                     if (
-                        GuiButton(gui_center_rect((Rectangle){GetScreenWidth() / 2, GetScreenHeight() / 2, 120, 30}), "#211#restart") ||
-                        IsKeyPressed(KEY_ENTER)
+                        GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 120, 30}), "#211#restart")
+                        || IsKeyPressed(KEY_ENTER)
                     ) {
-                        game.snake.dir = right;
-                        game.snake.len = 3;
-                        memcpy(game.snake.pos, default_pos, sizeof(default_pos));
-                        snakegame_move_apple(&game);
                         state = maingame;
                     }
+                    if (
+                        GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 120, 30}), "#100#mainmenu")
+                    )
+                        state = main_menu;
                 EndDrawing();
                 break;
         }
