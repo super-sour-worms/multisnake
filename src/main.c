@@ -78,8 +78,8 @@ Rectangle vec2i_get_drawable_rect(const Vec2i *world_size) {
     int offset_x = (GetScreenWidth() - (cell_size * world_size->x));
     int offset_y = (GetScreenHeight() - (cell_size * world_size->y));
     return (Rectangle){
-        offset_x / 2,
-        offset_y / 2,
+        (int)(offset_x / 2),
+        (int)(offset_y / 2),
         GetScreenWidth() - offset_x,
         GetScreenHeight() - offset_y,
     };
@@ -97,12 +97,6 @@ Rectangle vec2i_get_rect(Vec2i *pos, const Vec2i *world_size) {
 }
 
 static const Vec2i WORLD_SIZE = {WORLD_WIDTH, WORLD_HEIGHT};
-
-
-// Game state
-typedef enum {
-    main_menu, maingame, gameover
-} GameState;
 
 
 // Snake
@@ -207,53 +201,47 @@ int snake_is_eating_wall(Snake *snake) {
 }
 
 
-// Apple
+// Apple [def]
 typedef struct {
     Vec2i pos;
     Color color;
 } Apple;
 
 
-// Snake Game
+// Snake Game [def]
 typedef struct {
-    GameState state;
     Snake snake;
-    Apple apple;
+    int apple_num;
+    Apple apples[16];
 } SnakeGame;
 
-SnakeGame snakegame_new() {
-    return (SnakeGame){
-        main_menu,
-        snake_new(),
-        (Vec2i){0, 0},
-    };
-}
 
-void snakegame_init_apple(SnakeGame *game) {
+// Apple [impl]
+void apple_init(Apple *self, SnakeGame *game) {
     switch (rand() % 4) {
         case 0:
-            game->apple.color = RED;
+            self->color = RED;
             break;
         case 1:
-            game->apple.color = GREEN;
+            self->color = GREEN;
             break;
         case 2:
-            game->apple.color = BLUE;
+            self->color = DARKBLUE;
             break;
         case 3:
-            game->apple.color = VIOLET;
+            self->color = VIOLET;
             break;
     }
 
     int is_colliding = 1;
     do {
-        game->apple.pos = (Vec2i){
+        self->pos = (Vec2i){
             rand() % WORLD_WIDTH,
             rand() % WORLD_HEIGHT,
         };
         is_colliding = 0;
         for (int i = 0; i < game->snake.len; i++) {
-            if (vec2i_eq(&game->snake.pos[i], &game->apple.pos)) {
+            if (vec2i_eq(&game->snake.pos[i], &self->pos)) {
                 is_colliding = 1;
                 break;
             }
@@ -261,19 +249,40 @@ void snakegame_init_apple(SnakeGame *game) {
     } while (is_colliding);
 }
 
-void snakegame_update(SnakeGame *game) {
-    snake_move(&game->snake);
-    if (vec2i_eq(&game->snake.pos[0], &game->apple.pos)) {
-        snakegame_init_apple(game);
-        snake_make_longer(&game->snake);
-    }
-    if (snake_is_eating_itself(&game->snake) || snake_is_eating_wall(&game->snake)) {
-        game->state = gameover;
-    }
-    game->snake.prev_dir = game->snake.dir;
+
+// Snake Game [impl]
+SnakeGame snakegame_new() {
+    return (SnakeGame){snake_new(), 0};
 }
 
-void snakegame_draw(SnakeGame *game) {
+void snakegame_init(SnakeGame *self, int apple_num) {
+    snake_init(&self->snake);
+    self->apple_num = apple_num;
+    for (int i = 0; i < apple_num; i++) {
+        apple_init(&self->apples[i], self);
+    }
+}
+
+void snakegame_destroy(SnakeGame *self) {
+    snake_destroy(&self->snake);
+}
+
+int snakegame_update(SnakeGame *self) {
+    snake_move(&self->snake);
+    for (int i = 0; i < self->apple_num; i++) {
+        if (vec2i_eq(&self->snake.pos[0], &self->apples[i].pos)) {
+            apple_init(&self->apples[i], self);
+            snake_make_longer(&self->snake);
+        }
+    }
+    if (snake_is_eating_itself(&self->snake) || snake_is_eating_wall(&self->snake)) {
+        return 1;
+    }
+    self->snake.prev_dir = self->snake.dir;
+    return 0;
+}
+
+void snakegame_draw(SnakeGame *self) {
     BeginDrawing();
         ClearBackground(DARKGRAY);
         DrawRectangleRec(vec2i_get_drawable_rect(&WORLD_SIZE), LIGHTGRAY);
@@ -283,16 +292,41 @@ void snakegame_draw(SnakeGame *game) {
                 Rectangle rect = vec2i_get_rect(&pos, &WORLD_SIZE);
                 DrawRectangleRec((Rectangle){rect.x, rect.y, rect.width - 1, rect.height - 1}, RAYWHITE);
             }
-        for (int i = 0; i < game->snake.len; i++) {
-            float perc = (float)i / (game->snake.len - 1);
+        for (int i = 0; i < self->snake.len; i++) {
+            float perc = (float)i / (self->snake.len - 1);
             Color seg_color = color_linterp((Color){0, 56, 168, 255}, (Color){214, 2, 112, 255}, perc);
-            DrawRectangleRec(vec2i_get_rect(&game->snake.pos[i], &WORLD_SIZE), seg_color);
+            DrawRectangleRec(vec2i_get_rect(&self->snake.pos[i], &WORLD_SIZE), seg_color);
         }
-        DrawRectangleRec(vec2i_get_rect(&game->apple.pos, &WORLD_SIZE), game->apple.color);
+        for (int i = 0; i < self->apple_num; i++) {
+            DrawRectangleRec(vec2i_get_rect(&self->apples[i].pos, &WORLD_SIZE), self->apples[i].color);
+        }
     EndDrawing();
 }
 
-void snakegame_mainmenu(SnakeGame *game) {
+
+// App state
+typedef enum {
+    appstate_main_menu,
+    appstate_game,
+    appstate_gameover,
+} AppState;
+
+
+// App
+typedef struct {
+    AppState state;
+    SnakeGame game;
+} App;
+
+App app_new() {
+    return (App){appstate_main_menu, snakegame_new()};
+}
+
+void app_destroy(App *self) {
+    snakegame_destroy(&self->game);
+}
+
+void app_mainmenu(App *self) {
     int half_width = GetScreenWidth() / 2;
     int half_height = GetScreenHeight() / 2;
     BeginDrawing();
@@ -304,9 +338,8 @@ void snakegame_mainmenu(SnakeGame *game) {
             GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 120, 30}), "#131#start")
             || IsKeyPressed(KEY_ENTER)
         ) {
-            game->state = maingame;
-            snake_init(&game->snake);
-            snakegame_init_apple(game);
+            snakegame_init(&self->game, 3);
+            self->state = appstate_game;
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 120, 30}), "#159#exit")) {
             CloseWindow();
@@ -315,21 +348,24 @@ void snakegame_mainmenu(SnakeGame *game) {
     EndDrawing();
 }
 
-void snakegame_gameover(SnakeGame *game) {
+void app_gameover(App *self) {
     int half_width = GetScreenWidth() / 2;
     int half_height = GetScreenHeight() / 2;
     BeginDrawing();
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 120, 30}), "#211#restart")
             || IsKeyPressed(KEY_ENTER)) {
-            snake_init(&game->snake);
-            snakegame_init_apple(game);
-            game->state = maingame;
+            snakegame_init(&self->game, 3);
+            self->state = appstate_game;
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 120, 30}), "#100#mainmenu"))
-            game->state = main_menu;
+            self->state = appstate_main_menu;
     EndDrawing();
 }
+
+
+// MAIN
+
 
 int main(void) {
     double prev_upd_time = GetTime();
@@ -338,34 +374,36 @@ int main(void) {
     SetTargetFPS(TARGET_FPS);
     SetWindowMinSize(480, 360);
     srand(time(NULL));
-    SnakeGame game = snakegame_new();
+    App app = app_new();
     GuiSetStyle(DEFAULT, TEXT_SIZE, 20);
 
     while (!WindowShouldClose()) {
         if (IsKeyPressed(KEY_F11)) {
             ToggleBorderlessWindowed();
         }
-        switch (game.state) {
-            case main_menu:
-                snakegame_mainmenu(&game);
+        switch (app.state) {
+            case appstate_main_menu:
+                app_mainmenu(&app);
                 break;
-            case maingame:
-                snake_update_dir(&game.snake);
+            case appstate_game:
+                snake_update_dir(&app.game.snake);
                 if (GetTime() - prev_upd_time >= TARGET_UPDATE_TIME) {
-                    snakegame_update(&game);
-                    snakegame_draw(&game);
+                    if (snakegame_update(&app.game)) {
+                        app.state = appstate_gameover;
+                    }
+                    snakegame_draw(&app.game);
                     prev_upd_time = GetTime();
                 } else {
                     PollInputEvents();
                 }
                 break;
-            case gameover:
-                snakegame_gameover(&game);
+            case appstate_gameover:
+                app_gameover(&app);
                 break;
         }
     }
 
-    snake_destroy(&game.snake);
+    app_destroy(&app);
     CloseWindow();
     return 0;
 }
