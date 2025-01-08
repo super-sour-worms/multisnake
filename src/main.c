@@ -33,10 +33,10 @@ Rectangle gui_center_rect(Rectangle rect) {
 
 void gui_draw_centred_text(char *text, int x, int y, int size, Color color) {
     Font font = GuiGetFont();
-    Vector2 text_size = MeasureTextEx(font, text, size, 0);
+    Vector2 text_size = MeasureTextEx(font, text, size, (float)size / 10);
     x -= text_size.x / 2;
     y -= text_size.y / 2;
-    DrawText(text, x, y, size, color);
+    DrawTextEx(font, text, (Vector2){x, y}, size, (float)size / 10, color);
 }
 
 
@@ -116,87 +116,91 @@ Snake snake_new() {
     };
 }
 
-void snake_init(Snake *snake) {
-    snake->dir = right;
-    snake->prev_dir = right;
-    snake->len = 3;
-    static const Vec2i default_pos[3] = {{2, 0}, {1, 0}, {0, 0}};
-    memcpy(snake->pos, default_pos, sizeof(default_pos));
+void snake_init(Snake *self) {
+    self->prev_dir = self->dir = up;
+    self->len = 3;
+    int half_world_width = WORLD_WIDTH / 2, half_world_height = WORLD_HEIGHT / 2;
+    Vec2i default_pos[3] = {
+        {half_world_width, half_world_height - 1},
+        {half_world_width, half_world_height},
+         {half_world_width, half_world_height + 1}
+     };
+    memcpy(self->pos, default_pos, sizeof(default_pos));
 }
 
-void snake_destroy(Snake *snake) {
-    free(snake->pos);
+void snake_destroy(Snake *self) {
+    free(self->pos);
 }
 
-void snake_update_dir(Snake *snake) {
+void snake_update_dir(Snake *self) {
     int key;
     while ((key = GetKeyPressed()) != 0) {
         switch (key) {
             case KEY_RIGHT:
-                if (snake->prev_dir != left) {
-                    snake->dir = right;
+                if (self->prev_dir != left) {
+                    self->dir = right;
                 }
                 break;
             case KEY_DOWN:
-                if (snake->prev_dir != up) {
-                    snake->dir = down;
+                if (self->prev_dir != up) {
+                    self->dir = down;
                 }
                 break;
             case KEY_LEFT:
-                if (snake->prev_dir != right) {
-                    snake->dir = left;
+                if (self->prev_dir != right) {
+                    self->dir = left;
                 }
                 break;
             case KEY_UP:
-                if (snake->prev_dir != down) {
-                    snake->dir = up;
+                if (self->prev_dir != down) {
+                    self->dir = up;
                 }
                 break;
         }
     }
 }
 
-void snake_move(Snake *snake) {
-    for (int i = snake->len - 1; i > 0; i--)
-        snake->pos[i] = snake->pos[i - 1];
-    switch (snake->dir) {
+void snake_move(Snake *self) {
+    for (int i = self->len - 1; i > 0; i--)
+        self->pos[i] = self->pos[i - 1];
+    switch (self->dir) {
         case right:
-            snake->pos[0].x += 1;
+            self->pos[0].x += 1;
             break;
         case down:
-            snake->pos[0].y += 1;
+            self->pos[0].y += 1;
             break;
         case left:
-            snake->pos[0].x -= 1;
+            self->pos[0].x -= 1;
             break;
         case up:
-            snake->pos[0].y -= 1;
+            self->pos[0].y -= 1;
             break;
     }
 }
 
-void snake_make_longer(Snake *snake) {
-    snake->pos[snake->len] = snake->pos[snake->len - 1];
-    snake->len += 1;
-    if (snake->len >= snake->capacity) {
-        int new_capacity = snake->capacity + 64;
+void snake_make_longer(Snake *self) {
+    self->pos[self->len] = self->pos[self->len - 1];
+    self->len += 1;
+    if (self->len >= self->capacity) {
+        int new_capacity = self->capacity + 64;
         void *new_pos = malloc(new_capacity * sizeof(Vec2i));
-        memcpy(new_pos, snake->pos, snake->capacity * sizeof(Vec2i));
-        free(snake->pos);
-        snake->pos = (Vec2i*)new_pos;
-        snake->capacity = new_capacity;
+        memcpy(new_pos, self->pos, self->capacity * sizeof(Vec2i));
+        free(self->pos);
+        self->pos = (Vec2i*)new_pos;
+        self->capacity = new_capacity;
     }
 }
 
-int snake_is_eating_itself(Snake *snake) {
-    for (int i = 1; i < snake->len; i++)
-        if (vec2i_eq(&snake->pos[0], &snake->pos[i]))
+int snake_is_eating_itself(Snake *self) {
+    for (int i = 1; i < self->len; i++)
+        if (vec2i_eq(&self->pos[0], &self->pos[i]))
             return true;
     return false;
 }
 
-int snake_is_eating_wall(Snake *snake) {
-    Vec2i head = snake->pos[0];
+int snake_is_eating_wall(Snake *self) {
+    Vec2i head = self->pos[0];
     return head.x < 0 || head.x >= WORLD_WIDTH || head.y < 0 || head.y >= WORLD_HEIGHT;
 }
 
@@ -309,6 +313,7 @@ typedef enum {
     appstate_main_menu,
     appstate_game,
     appstate_gameover,
+    appstate_exit,
 } AppState;
 
 
@@ -331,7 +336,7 @@ void app_mainmenu(App *self) {
     int half_height = GetScreenHeight() / 2;
     BeginDrawing();
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
-        gui_draw_centred_text("snake", half_width, (half_height - 45) / 3, 50, RED);
+        gui_draw_centred_text("SNAKE", half_width, (half_height - 45) / 3, 50, RED);
         gui_draw_centred_text("school project written in c, using raylib+raygui",
                               half_width, (half_height - 45) * 2 / 3, 20, GRAY);
         if (
@@ -342,7 +347,7 @@ void app_mainmenu(App *self) {
             self->state = appstate_game;
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 120, 30}), "#159#exit")) {
-            CloseWindow();
+            self->state = appstate_exit;
         }
         gui_draw_centred_text("lspvpsko game", half_width, GetScreenHeight() - 60, 10, LIGHTGRAY);
     EndDrawing();
@@ -370,16 +375,23 @@ void app_gameover(App *self) {
 int main(void) {
     double prev_upd_time = GetTime();
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-    InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Snake");
+    InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "snake");
     SetTargetFPS(TARGET_FPS);
     SetWindowMinSize(480, 360);
     srand(time(NULL));
     App app = app_new();
     GuiSetStyle(DEFAULT, TEXT_SIZE, 20);
+    GuiSetStyle(DEFAULT, TEXT_SPACING, 4);
 
     while (!WindowShouldClose()) {
         if (IsKeyPressed(KEY_F11)) {
-            ToggleBorderlessWindowed();
+            if (IsWindowFullscreen()) {
+                SetWindowSize(SCREEN_WIDTH, SCREEN_HEIGHT);
+            } else {
+                int monitor = GetCurrentMonitor();
+                SetWindowSize(GetMonitorWidth(monitor), GetMonitorHeight(monitor));
+            }
+            ToggleFullscreen();
         }
         switch (app.state) {
             case appstate_main_menu:
@@ -400,9 +412,12 @@ int main(void) {
             case appstate_gameover:
                 app_gameover(&app);
                 break;
+            case appstate_exit:
+                goto exit;
         }
     }
 
+    exit:
     app_destroy(&app);
     CloseWindow();
     return 0;
