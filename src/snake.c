@@ -14,7 +14,7 @@ static const int SCREEN_HEIGHT = 720;
 #include <raylib.h>
 
 #define RAYGUI_IMPLEMENTATION
-#include "raygui.h"
+#include "../include/raygui.h"
 
 
 #define MIN(a, b) (a < b ? a : b)
@@ -23,7 +23,7 @@ static const int SCREEN_HEIGHT = 720;
 
 // Gui
 Rectangle gui_center_rect(Rectangle rect) {
-    return (Rectangle){
+    return (Rectangle) {
         rect.x - (rect.width / 2),
         rect.y - (rect.height / 2),
         rect.width,
@@ -53,15 +53,16 @@ Color color_linterp(Color a, Color b, float perc) {
 
 
 // Dir
-typedef enum {
-    right, up, left, down
-} Dir;
+enum Dir {
+    dir_right,
+    dir_up,
+    dir_left,
+    dir_down
+};
 
 
 // Vec2 int
-typedef struct {
-    int x, y;
-} Vec2i;
+typedef struct { int x, y; } Vec2i;
 
 int vec2i_eq(Vec2i *a, Vec2i *b) {
     return (a->x == b->x) && (a->y == b->y);
@@ -100,24 +101,22 @@ static const Vec2i WORLD_SIZE = {WORLD_WIDTH, WORLD_HEIGHT};
 
 
 // Snake
-typedef struct {
+struct Snake {
     int len, capacity;
     Vec2i *pos;
-    Dir dir, prev_dir;
-} Snake;
+    enum Dir dir, prev_dir;
+};
 
-Snake snake_new() {
-    return (Snake){
-        0,
-        4,
-        (Vec2i*) malloc(4 * sizeof(Vec2i)),
-        right,
-        right,
+struct Snake snake_new() {
+    return (struct Snake) {
+        .len = 0,
+        .capacity = 4,
+        .pos = malloc(4 * sizeof(Vec2i)),
     };
 }
 
-void snake_init(Snake *self) {
-    self->prev_dir = self->dir = up;
+void snake_init(struct Snake *self) {
+    self->prev_dir = self->dir = dir_up;
     self->len = 3;
     int half_world_width = WORLD_WIDTH / 2, half_world_height = WORLD_HEIGHT / 2;
     Vec2i default_pos[3] = {
@@ -128,100 +127,98 @@ void snake_init(Snake *self) {
     memcpy(self->pos, default_pos, sizeof(default_pos));
 }
 
-void snake_destroy(Snake *self) {
+void snake_destroy(struct Snake *self) {
     free(self->pos);
 }
 
-void snake_update_dir(Snake *self) {
+void snake_update_dir(struct Snake *self) {
     int key;
     while ((key = GetKeyPressed()) != 0) {
         switch (key) {
             case KEY_RIGHT:
-                if (self->prev_dir != left) {
-                    self->dir = right;
+                if (self->prev_dir != dir_left) {
+                    self->dir = dir_right;
                 }
                 break;
             case KEY_DOWN:
-                if (self->prev_dir != up) {
-                    self->dir = down;
+                if (self->prev_dir != dir_up) {
+                    self->dir = dir_down;
                 }
                 break;
             case KEY_LEFT:
-                if (self->prev_dir != right) {
-                    self->dir = left;
+                if (self->prev_dir != dir_right) {
+                    self->dir = dir_left;
                 }
                 break;
             case KEY_UP:
-                if (self->prev_dir != down) {
-                    self->dir = up;
+                if (self->prev_dir != dir_down) {
+                    self->dir = dir_up;
                 }
                 break;
         }
     }
 }
 
-void snake_move(Snake *self) {
-    for (int i = self->len - 1; i > 0; i--)
+void snake_move(struct Snake *self) {
+    for (int i = self->len - 1; i > 0; i--) {
         self->pos[i] = self->pos[i - 1];
+    }
     switch (self->dir) {
-        case right:
+        case dir_right:
             self->pos[0].x += 1;
             break;
-        case down:
+        case dir_down:
             self->pos[0].y += 1;
             break;
-        case left:
+        case dir_left:
             self->pos[0].x -= 1;
             break;
-        case up:
+        case dir_up:
             self->pos[0].y -= 1;
             break;
     }
 }
 
-void snake_make_longer(Snake *self) {
+void snake_make_longer(struct Snake *self) {
     self->pos[self->len] = self->pos[self->len - 1];
     self->len += 1;
     if (self->len >= self->capacity) {
         int new_capacity = self->capacity + 64;
-        void *new_pos = malloc(new_capacity * sizeof(Vec2i));
-        memcpy(new_pos, self->pos, self->capacity * sizeof(Vec2i));
-        free(self->pos);
-        self->pos = (Vec2i*)new_pos;
+        self->pos = realloc(self->pos, new_capacity);
         self->capacity = new_capacity;
     }
 }
 
-int snake_is_eating_itself(Snake *self) {
+int snake_is_eating_itself(struct Snake *self) {
     for (int i = 1; i < self->len; i++)
         if (vec2i_eq(&self->pos[0], &self->pos[i]))
             return true;
     return false;
 }
 
-int snake_is_eating_wall(Snake *self) {
+int snake_is_eating_wall(struct Snake *self) {
     Vec2i head = self->pos[0];
     return head.x < 0 || head.x >= WORLD_WIDTH || head.y < 0 || head.y >= WORLD_HEIGHT;
 }
 
 
 // Apple [def]
-typedef struct {
+struct Apple {
     Vec2i pos;
     Color color;
-} Apple;
+};
 
 
 // Snake Game [def]
-typedef struct {
-    Snake snake;
+struct SnakeGame {
+    struct Snake snake;
     int apple_num;
-    Apple apples[16];
-} SnakeGame;
+    struct Apple apples[16];
+};
 
 
 // Apple [impl]
-void apple_init(Apple *self, SnakeGame *game) {
+void apple_init(struct Apple *self, struct SnakeGame *game) {
     switch (rand() % 4) {
         case 0:
             self->color = RED;
@@ -239,10 +236,7 @@ void apple_init(Apple *self, SnakeGame *game) {
 
     int is_colliding = 1;
     do {
-        self->pos = (Vec2i){
-            rand() % WORLD_WIDTH,
-            rand() % WORLD_HEIGHT,
-        };
+        self->pos = (Vec2i) { rand() % WORLD_WIDTH, rand() % WORLD_HEIGHT };
         is_colliding = 0;
         for (int i = 0; i < game->snake.len; i++) {
             if (vec2i_eq(&game->snake.pos[i], &self->pos)) {
@@ -255,11 +249,11 @@ void apple_init(Apple *self, SnakeGame *game) {
 
 
 // Snake Game [impl]
-SnakeGame snakegame_new() {
-    return (SnakeGame){snake_new(), 0};
+struct SnakeGame snakegame_new() {
+    return (struct SnakeGame){snake_new(), 0};
 }
 
-void snakegame_init(SnakeGame *self, int apple_num) {
+void snakegame_init(struct SnakeGame *self, int apple_num) {
     snake_init(&self->snake);
     self->apple_num = apple_num;
     for (int i = 0; i < apple_num; i++) {
@@ -267,11 +261,11 @@ void snakegame_init(SnakeGame *self, int apple_num) {
     }
 }
 
-void snakegame_destroy(SnakeGame *self) {
+void snakegame_destroy(struct SnakeGame *self) {
     snake_destroy(&self->snake);
 }
 
-int snakegame_update(SnakeGame *self) {
+int snakegame_update(struct SnakeGame *self) {
     snake_move(&self->snake);
     for (int i = 0; i < self->apple_num; i++) {
         if (vec2i_eq(&self->snake.pos[0], &self->apples[i].pos)) {
@@ -286,7 +280,7 @@ int snakegame_update(SnakeGame *self) {
     return 0;
 }
 
-void snakegame_draw(SnakeGame *self) {
+void snakegame_draw(struct SnakeGame *self) {
     BeginDrawing();
         ClearBackground(DARKGRAY);
         DrawRectangleRec(vec2i_get_drawable_rect(&WORLD_SIZE), LIGHTGRAY);
@@ -309,29 +303,32 @@ void snakegame_draw(SnakeGame *self) {
 
 
 // App state
-typedef enum {
+enum AppState {
     appstate_main_menu,
     appstate_game,
     appstate_gameover,
     appstate_exit,
-} AppState;
+};
 
 
 // App
-typedef struct {
-    AppState state;
-    SnakeGame game;
-} App;
+struct App {
+    enum AppState state;
+    struct SnakeGame game;
+} ;
 
-App app_new() {
-    return (App){appstate_main_menu, snakegame_new()};
+struct App app_new() {
+    return (struct App) {
+        .state = appstate_main_menu,
+        .game  = snakegame_new()
+    };
 }
 
-void app_destroy(App *self) {
+void app_destroy(struct App *self) {
     snakegame_destroy(&self->game);
 }
 
-void app_mainmenu(App *self) {
+void app_mainmenu(struct App *self) {
     int half_width = GetScreenWidth() / 2;
     int half_height = GetScreenHeight() / 2;
     BeginDrawing();
@@ -353,7 +350,7 @@ void app_mainmenu(App *self) {
     EndDrawing();
 }
 
-void app_gameover(App *self) {
+void app_gameover(struct App *self) {
     int half_width = GetScreenWidth() / 2;
     int half_height = GetScreenHeight() / 2;
     BeginDrawing();
@@ -366,59 +363,4 @@ void app_gameover(App *self) {
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 120, 30}), "#100#mainmenu"))
             self->state = appstate_main_menu;
     EndDrawing();
-}
-
-
-// MAIN
-
-
-int main(void) {
-    double prev_upd_time = GetTime();
-    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-    InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "snake");
-    SetTargetFPS(TARGET_FPS);
-    SetWindowMinSize(480, 360);
-    srand(time(NULL));
-    App app = app_new();
-    GuiSetStyle(DEFAULT, TEXT_SIZE, 20);
-    GuiSetStyle(DEFAULT, TEXT_SPACING, 4);
-
-    while (!WindowShouldClose()) {
-        if (IsKeyPressed(KEY_F11)) {
-            if (IsWindowFullscreen()) {
-                SetWindowSize(SCREEN_WIDTH, SCREEN_HEIGHT);
-            } else {
-                int monitor = GetCurrentMonitor();
-                SetWindowSize(GetMonitorWidth(monitor), GetMonitorHeight(monitor));
-            }
-            ToggleFullscreen();
-        }
-        switch (app.state) {
-            case appstate_main_menu:
-                app_mainmenu(&app);
-                break;
-            case appstate_game:
-                snake_update_dir(&app.game.snake);
-                if (GetTime() - prev_upd_time >= TARGET_UPDATE_TIME) {
-                    if (snakegame_update(&app.game)) {
-                        app.state = appstate_gameover;
-                    }
-                    snakegame_draw(&app.game);
-                    prev_upd_time = GetTime();
-                } else {
-                    PollInputEvents();
-                }
-                break;
-            case appstate_gameover:
-                app_gameover(&app);
-                break;
-            case appstate_exit:
-                goto exit;
-        }
-    }
-
-    exit:
-    app_destroy(&app);
-    CloseWindow();
-    return 0;
 }
