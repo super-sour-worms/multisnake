@@ -33,7 +33,7 @@ int socks_address_get_ip4_str(struct sockaddr_in addr, char *dest) {
         fprintf(stderr, "socks.c: socks_address_get_ip4_str(): address is not IPv4\n");
         return 0;
     }
-    inet_ntop(AF_INET, &addr, dest, sizeof(addr));
+    inet_ntop(AF_INET, &addr.sin_addr, dest, sizeof(addr));
     return 1;
 }
 
