@@ -3,6 +3,7 @@ static const double TARGET_UPDATE_FREQ = 6;
 static const double TARGET_UPDATE_TIME = 1 / TARGET_UPDATE_FREQ;
 static const int SCREEN_WIDTH = 1080;
 static const int SCREEN_HEIGHT = 720;
+static const int SERVER_SEARCH_BROADCAST_UPDATE = 5;
 
 
 #include "snake.c"
@@ -118,33 +119,36 @@ Color color_get_apple_color(const struct Apple *self) {
 enum AppState {
     appstate_main_menu,
     appstate_server_search,
+    appstate_connecting,
     appstate_game,
     appstate_gameover,
     appstate_exit,
 };
 
-
-// Found Server
 struct FoundServer {
     char name[32];
     struct sockaddr_in addr;
 };
 
-
-// Server Search
 struct ServerSearch {
-    int socket;
+    int udp_socket;
     int servers_found;
     struct FoundServer *servers;
+    time_t last_broadcast;
     Vector2 scroll;
 };
 
+struct Connecting {
+    int udp_socket;
+    struct sockaddr_in address;
+};
 
 // App
 struct App {
     enum AppState state;
     struct SnakeGame game;
     struct ServerSearch server_search;
+    struct Connecting connecting;
 };
 
 struct App app_new() {
@@ -167,17 +171,13 @@ void app_mainmenu(struct App *self) {
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height, 180, 30}), "#172#multiplayer")) {
             self->state = appstate_server_search;
-            // Create socket
-            self->server_search.socket = socks_udp_new(0);
-            socks_udp_set_nonblocking(self->server_search.socket);
-            socks_udp_allow_broadcast(self->server_search.socket);
-            // Send broadcast message
-            struct CtSEvent event = { .type = cts_eventtype_server_search };
-            struct Packet packet = { .addr = socks_address_from_ip4(INADDR_BROADCAST, SERVER_PORT) };
-            protocol_cts_serialize_packet(&event, &packet);
-            socks_udp_send(self->server_search.socket, &packet);
+            self->server_search.scroll = (Vector2) {0, 0};
+            self->server_search.udp_socket = socks_udp_new(0);
+            socks_udp_set_nonblocking(self->server_search.udp_socket);
+            socks_udp_allow_broadcast(self->server_search.udp_socket);
             self->server_search.servers_found = 0;
             self->server_search.servers = malloc(0);
+            self->server_search.last_broadcast = 0;
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 60, 80, 30}), "#159#exit")) {
             self->state = appstate_exit;
@@ -186,32 +186,57 @@ void app_mainmenu(struct App *self) {
     EndDrawing();
 }
 
+int is_server_new(struct ServerSearch *server_search, struct sockaddr_in *addr) {
+    for (int i = 0; i < server_search->servers_found; i++) {
+        if (!memcmp(&server_search->servers[i].addr, addr, sizeof(*addr))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void app_server_search(struct App *self) {
+    if (time(NULL) - self->server_search.last_broadcast > SERVER_SEARCH_BROADCAST_UPDATE) {
+        struct CtSEvent event = { .type = cts_eventtype_server_search };
+        struct Packet packet = { .addr = socks_address_from_ip4(INADDR_BROADCAST, SERVER_PORT) };
+        protocol_cts_serialize_packet(&event, &packet);
+        socks_udp_send(self->server_search.udp_socket, &packet);
+        printf("broadcasting\n");
+        self->server_search.last_broadcast = time(NULL);
+    }
+    
     struct Packet packet;
-    if (socks_udp_recieve(self->server_search.socket, &packet) == 1) {
+    if (socks_udp_recieve(self->server_search.udp_socket, &packet) == 1) {
         struct StCEvent event;
         if (protocol_stc_deserialize_packet(&packet, &event) == 1 && event.type == stc_eventtype_identification) {
-            self->server_search.servers = realloc(self->server_search.servers,
-                                                  (self->server_search.servers_found + 1) * sizeof(struct FoundServer));
-            self->server_search.servers[self->server_search.servers_found].addr = event.address;
-            strcpy(self->server_search.servers[self->server_search.servers_found].name, event.body.identification.name);
-            fprintf(stderr, "Server \"%s\" found\n",
-                    self->server_search.servers[self->server_search.servers_found].name);
-            self->server_search.servers_found += 1;
+            if (is_server_new(&self->server_search, &packet.addr)) {
+                self->server_search.servers = realloc(self->server_search.servers,
+                                                      (self->server_search.servers_found + 1) * sizeof(struct FoundServer));
+                self->server_search.servers[self->server_search.servers_found].addr = event.address;
+                strcpy(self->server_search.servers[self->server_search.servers_found].name, event.body.identification.name);
+                fprintf(stderr, "Server \"%s\" found\n",
+                        self->server_search.servers[self->server_search.servers_found].name);
+                self->server_search.servers_found += 1;
+            }
         }
     }
     int width = GetScreenWidth(), height = GetScreenHeight();
     BeginDrawing();
+        if (GuiButton((Rectangle) {(float)width / 2 - 75, height - 34, 150, 32}, "#100#mainmenu")) {
+            self->state = appstate_main_menu;
+            socks_udp_destroy(self->server_search.udp_socket);
+            free(self->server_search.servers);
+        }
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         Rectangle view;
-        GuiScrollPanel((Rectangle) {0, 0, width, height - 100}, "servers",
+        GuiScrollPanel((Rectangle) {0, 0, width, height - 36}, "servers",
                        (Rectangle) {0, 0, width - 2, 32 * self->server_search.servers_found + 8},
                        &self->server_search.scroll, &view);
         if (self->server_search.servers_found == 0) {
             gui_draw_centred_text("LOOKING FOR SERVERS", width / 2, height / 2, 30, GRAY);
         } else {
             for (int i = 0; i < self->server_search.servers_found; i++) {
-                Rectangle button_bounds = {view.x + 4, view.y + self->server_search.scroll.y + (32 * i) + 4, view.width - 8, 32};
+                Rectangle button_bounds = {view.x + 4, view.y + self->server_search.scroll.y + (34 * i) + 4, view.width - 8, 32};
                 char ip_string[32];
                 socks_address_get_ip4_str(self->server_search.servers[i].addr, ip_string);
                 char button_text[64];
@@ -221,9 +246,23 @@ void app_server_search(struct App *self) {
                 } else {
                     sprintf(button_text, "%s (%s:%d)", self->server_search.servers[i].name, ip_string, port);
                 }
-                GuiButton(button_bounds, button_text);
+                if (GuiButton(button_bounds, button_text)) {
+                    self->state = appstate_connecting;
+                    self->connecting.address = self->server_search.servers[i].addr;
+                    self->connecting.udp_socket = self->server_search.udp_socket;
+                    free(self->server_search.servers);
+                    break;
+                }
             }
         }
+    EndDrawing();
+}
+
+void app_connecting(struct App *self) {
+    int half_width = GetScreenWidth() / 2, half_height = GetScreenHeight() / 2;
+    BeginDrawing();
+        ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
+        gui_draw_centred_text("connecting...", half_width, half_height, 40, GRAY);
     EndDrawing();
 }
 
@@ -295,6 +334,9 @@ int main() {
                 break;
             case appstate_server_search:
                 app_server_search(&app);
+                break;
+            case appstate_connecting:
+                app_connecting(&app);
                 break;
             case appstate_game:
                 snake_update_dir(&app.game.snake, get_keyboard_dir());
