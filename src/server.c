@@ -25,7 +25,7 @@ int main() {
                 struct StCEvent resp_event = { .type = SCET_IDENTIFICATION };
                 strcpy(resp_event.identification.name, get_server_name());
                 struct Packet resp_packet = { .addr = packet.addr };
-                protocol_stc_serialize_packet(&resp_event, &resp_packet);
+                protocol_stc_serialize_packet(resp_event, &resp_packet);
                 socks_udp_send(udp_socket, &resp_packet);
                 break;
             }
