@@ -1,8 +1,8 @@
-#include <string.h>
+#define PROTOCOL_VERSION 255
 #define SERVER_PORT 7413
-#define PROTOCOL_VERSION 0
 
 
+#include <string.h>
 #include <stdint.h>
 #include "socks.c"
 // #include "../snake.c" // DEBUG
@@ -65,22 +65,22 @@ struct CtSEvent {
 };
 
 
-int protocol_cts_serialize_packet(const struct CtSEvent *event, struct Packet *packet) {
+int protocol_cts_serialize_packet(const struct CtSEvent event, struct Packet *packet) {
     packet->buf[0] = PROTOCOL_VERSION;
-    switch (event->type) {
-        case CSET_SERVER_SEARCH:
+    switch (event.type) {
+        case CSET_SERVER_SEARCH: // 0x00
             packet->buf[1] = 0x00;
             packet->buf_len = 2;
             break;
-        case CSET_CHANGE_DIR:
+        case CSET_CHANGE_DIR: // 0x10
             packet->buf[1] = 0x10;
-            *(uint16_t *) &packet->buf[2] = htons(event->change_dir.tick);
-            if (dir_serialize(&event->change_dir.dir, &packet->buf[4]) != 1) {
+            *(uint16_t *) &packet->buf[2] = htons(event.change_dir.tick);
+            if (dir_serialize(&event.change_dir.dir, &packet->buf[4]) != 1) {
                 return 0;
             }
             packet->buf_len = 5;
             break;
-        default:
+        default: // 0x??
             packet->buf_len = 0;
             return 0;
     }
@@ -107,6 +107,17 @@ int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent
         default: // Invalid
             event->type = CSET_INVALID;
             return 0;
+    }
+    return 1;
+}
+
+int protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent event) {
+    struct Packet packet = { .addr = addr };
+    if (protocol_cts_serialize_packet(event, &packet) != 1) {
+        return 0;
+    }
+    if (socks_udp_send(sock, &packet) != 1) {
+        return 0;
     }
     return 1;
 }
@@ -139,12 +150,12 @@ struct StCEvent {
     };
 };
 
-int protocol_stc_serialize_packet(const struct StCEvent *event, struct Packet *packet) {
+int protocol_stc_serialize_packet(const struct StCEvent event, struct Packet *packet) {
     packet->buf[0] = PROTOCOL_VERSION;
-    switch (event->type) {
+    switch (event.type) {
         case SCET_IDENTIFICATION: // Identification
             packet->buf[1] = 0x00;
-            memcpy(&packet->buf[2], event->identification.name, 32);
+            memcpy(&packet->buf[2], event.identification.name, 32);
             packet->buf[33] = '\0';
             packet->buf_len = 34;
             break;
