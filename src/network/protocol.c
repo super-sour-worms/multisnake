@@ -11,16 +11,16 @@
 // Serialization
 int dir_serialize(const enum Dir *src, uint8_t *dst) {
     switch (*src) {
-        case dir_right:
+        case D_RIGHT:
             *dst = 0;
             break;
-        case dir_up:
+        case D_UP:
             *dst = 1;
             break;
-        case dir_left:
+        case D_LEFT:
             *dst = 2;
             break;
-        case dir_down:
+        case D_DOWN:
             *dst = 4;
             break;
         default:
@@ -32,13 +32,13 @@ int dir_serialize(const enum Dir *src, uint8_t *dst) {
 int dir_deserialize(const uint8_t *src, enum Dir *dst) {
     switch (*src) {
         case 0:
-            *dst = dir_right;
+            *dst = D_RIGHT;
         case 1:
-            *dst = dir_up;
+            *dst = D_UP;
         case 2:
-            *dst = dir_left;
+            *dst = D_LEFT;
         case 3:
-            *dst = dir_down;
+            *dst = D_DOWN;
         default:
             return 0;
     }
@@ -48,36 +48,34 @@ int dir_deserialize(const uint8_t *src, enum Dir *dst) {
 
 // Client to Server
 enum CtSEventType {
-    cts_eventtype_invalid, // 0x??
-    cts_eventtype_server_search, // 0x00
-    cts_eventtype_change_dir, // 0x10
-};
-
-union CtSEventBody {
-    struct {
-        enum Dir dir;
-        uint16_t tick;
-    } change_dir;
+    CSET_INVALID,       // 0x??
+    CSET_SERVER_SEARCH, // 0x00
+    CSET_CHANGE_DIR,    // 0x10
 };
 
 struct CtSEvent {
     struct sockaddr_in address;
     enum CtSEventType type;
-    union CtSEventBody body;
+    union {
+        struct {
+            enum Dir dir;
+            uint16_t tick;
+        } change_dir;
+    };
 };
 
 
 int protocol_cts_serialize_packet(const struct CtSEvent *event, struct Packet *packet) {
     packet->buf[0] = PROTOCOL_VERSION;
     switch (event->type) {
-        case cts_eventtype_server_search:
+        case CSET_SERVER_SEARCH:
             packet->buf[1] = 0x00;
             packet->buf_len = 2;
             break;
-        case cts_eventtype_change_dir:
+        case CSET_CHANGE_DIR:
             packet->buf[1] = 0x10;
-            *(uint16_t *) &packet->buf[2] = htons(event->body.change_dir.tick);
-            if (dir_serialize(&event->body.change_dir.dir, &packet->buf[4]) != 1) {
+            *(uint16_t *) &packet->buf[2] = htons(event->change_dir.tick);
+            if (dir_serialize(&event->change_dir.dir, &packet->buf[4]) != 1) {
                 return 0;
             }
             packet->buf_len = 5;
@@ -96,18 +94,18 @@ int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent
     }
     switch (packet->buf[1]) {
         case 0x00: // Server Search
-            event->type = cts_eventtype_server_search;
+            event->type = CSET_SERVER_SEARCH;
             break;
         case 0x10: // Change Direction
-            event->type = cts_eventtype_change_dir;
-            event->body.change_dir.tick = ntohs(*(uint16_t *) &packet->buf[2]);
-            if (dir_deserialize(&packet->buf[1], &event->body.change_dir.dir) != 1) {
-                event->type = cts_eventtype_invalid;
+            event->type = CSET_CHANGE_DIR;
+            event->change_dir.tick = ntohs(*(uint16_t *) &packet->buf[2]);
+            if (dir_deserialize(&packet->buf[1], &event->change_dir.dir) != 1) {
+                event->type = CSET_INVALID;
                 return 0;
             }
             break;
         default: // Invalid
-            event->type = cts_eventtype_invalid;
+            event->type = CSET_INVALID;
             return 0;
     }
     return 1;
@@ -116,49 +114,45 @@ int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent
 
 // Server to Client
 enum StCEventType {
-    stc_eventtype_invalid,
-
-    stc_eventtype_identification,
-
-    stc_eventtype_dir_changed,
-    stc_eventtype_apple_eaten,
-};
-
-union StCEventBody {
-    struct {
-        char name[32];
-    } identification;
-    struct {
-        enum Dir dir;
-        uint8_t snake_id;
-    } dir_changed;
-    struct {
-        uint8_t snake_id;
-        uint8_t apple_id;
-        struct Apple new_apple;
-    } apple_eaten;
+    SCET_INVALID,        // 0x??
+    SCET_IDENTIFICATION, // 0x00
+    SCET_DIR_CHANGED,    // 0x10
+    SCET_APPLE_EATEN,    // 0x11
 };
 
 struct StCEvent {
     struct sockaddr_in address;
     enum StCEventType type;
-    union StCEventBody body;
+    union {
+        struct {
+            char name[32];
+        } identification;
+        struct {
+            enum Dir dir;
+            uint8_t snake_id;
+        } dir_changed;
+        struct {
+            uint8_t snake_id;
+            uint8_t apple_id;
+            struct Apple new_apple;
+        } apple_eaten;
+    };
 };
 
 int protocol_stc_serialize_packet(const struct StCEvent *event, struct Packet *packet) {
     packet->buf[0] = PROTOCOL_VERSION;
     switch (event->type) {
-        case stc_eventtype_identification: // Identification
+        case SCET_IDENTIFICATION: // Identification
             packet->buf[1] = 0x00;
-            memcpy(&packet->buf[2], event->body.identification.name, 32);
+            memcpy(&packet->buf[2], event->identification.name, 32);
             packet->buf[33] = '\0';
             packet->buf_len = 34;
             break;
-        case stc_eventtype_dir_changed:
+        case SCET_DIR_CHANGED:
             packet->buf[1] = 0x10;
             // TODO Serialize
             break;
-        case stc_eventtype_apple_eaten:
+        case SCET_APPLE_EATEN:
             packet->buf[1] = 0x11;
             // TODO Serialize
             break;
@@ -175,20 +169,20 @@ int protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent
     }
     switch (packet->buf[1]) {
         case 0x00: // Identification
-            event->type = stc_eventtype_identification;
-            memcpy(event->body.identification.name, &packet->buf[2], 32);
-            event->body.identification.name[31] = '\0';
+            event->type = SCET_IDENTIFICATION;
+            memcpy(event->identification.name, &packet->buf[2], 32);
+            event->identification.name[31] = '\0';
             break;
         case 0x10: // Dir Changed
-            event->type = stc_eventtype_dir_changed;
+            event->type = SCET_DIR_CHANGED;
             // TODO Deserialize
             break;
         case 0x11: // Apple Eaten
-            event->type = stc_eventtype_apple_eaten;
+            event->type = SCET_APPLE_EATEN;
             // TODO Deserialize
             break;
         default:
-            event->type = stc_eventtype_invalid;
+            event->type = SCET_INVALID;
             return 0;
     }
     return 1;

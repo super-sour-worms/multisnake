@@ -23,16 +23,16 @@ enum Dir get_keyboard_dir() {
     while ((key = GetKeyPressed()) != 0) {
         switch (key) {
             case KEY_RIGHT:
-                dir = dir_right;
+                dir = D_RIGHT;
                 break;
             case KEY_DOWN:
-                dir = dir_down;
+                dir = D_DOWN;
                 break;
             case KEY_LEFT:
-                dir = dir_left;
+                dir = D_LEFT;
                 break;
             case KEY_UP:
-                dir = dir_up;
+                dir = D_UP;
                 break;
         }
     }
@@ -117,12 +117,12 @@ Color color_get_apple_color(const struct Apple *self) {
 
 // App state
 enum AppState {
-    appstate_main_menu,
-    appstate_server_search,
-    appstate_connecting,
-    appstate_game,
-    appstate_gameover,
-    appstate_exit,
+    AS_MAIN_MENU,
+    AS_SERVER_SEARCH,
+    AS_CONNECTING,
+    AS_GAME,
+    AS_GAMEOVER,
+    AS_EXIT,
 };
 
 struct FoundServer {
@@ -146,15 +146,16 @@ struct Connecting {
 // App
 struct App {
     enum AppState state;
-    struct SnakeGame game;
-    struct ServerSearch server_search;
-    struct Connecting connecting;
+    union {
+        struct SnakeGame game;
+        struct ServerSearch server_search;
+        struct Connecting connecting;
+    };
 };
 
 struct App app_new() {
     return (struct App) {
-        .state = appstate_main_menu,
-        .game  = snakegame_new()
+        .state = AS_MAIN_MENU,
     };
 }
 
@@ -166,11 +167,12 @@ void app_mainmenu(struct App *self) {
         gui_draw_centred_text("school project written in c, using raylib+raygui, and bsd sockets",
                               half_width, (half_height - 45) * 2 / 3, 20, GRAY);
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 60, 180, 30}), "#131#singleplayer")) {
-            self->state = appstate_game;
+            self->state = AS_GAME;
+            self->game = snakegame_new();
             snakegame_init(&self->game, 3);
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height, 180, 30}), "#172#multiplayer")) {
-            self->state = appstate_server_search;
+            self->state = AS_SERVER_SEARCH;
             self->server_search.scroll = (Vector2) {0, 0};
             self->server_search.udp_socket = socks_udp_new(0);
             socks_udp_set_nonblocking(self->server_search.udp_socket);
@@ -180,7 +182,7 @@ void app_mainmenu(struct App *self) {
             self->server_search.last_broadcast = 0;
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 60, 80, 30}), "#159#exit")) {
-            self->state = appstate_exit;
+            self->state = AS_EXIT;
         }
         gui_draw_centred_text("lspvpsko game", half_width, GetScreenHeight() - 60, 10, LIGHTGRAY);
     EndDrawing();
@@ -197,25 +199,23 @@ int is_server_new(struct ServerSearch *server_search, struct sockaddr_in *addr) 
 
 void app_server_search(struct App *self) {
     if (time(NULL) - self->server_search.last_broadcast > SERVER_SEARCH_BROADCAST_UPDATE) {
-        struct CtSEvent event = { .type = cts_eventtype_server_search };
+        struct CtSEvent event = { .type = CSET_SERVER_SEARCH };
         struct Packet packet = { .addr = socks_address_from_ip4(INADDR_BROADCAST, SERVER_PORT) };
         protocol_cts_serialize_packet(&event, &packet);
         socks_udp_send(self->server_search.udp_socket, &packet);
-        printf("broadcasting\n");
         self->server_search.last_broadcast = time(NULL);
     }
     
     struct Packet packet;
     if (socks_udp_recieve(self->server_search.udp_socket, &packet) == 1) {
         struct StCEvent event;
-        if (protocol_stc_deserialize_packet(&packet, &event) == 1 && event.type == stc_eventtype_identification) {
+        if (protocol_stc_deserialize_packet(&packet, &event) == 1 && event.type == SCET_IDENTIFICATION) {
             if (is_server_new(&self->server_search, &packet.addr)) {
-                self->server_search.servers = realloc(self->server_search.servers,
-                                                      (self->server_search.servers_found + 1) * sizeof(struct FoundServer));
+                self->server_search.servers =
+                    realloc(self->server_search.servers,
+                            (self->server_search.servers_found + 1) * sizeof(struct FoundServer));
                 self->server_search.servers[self->server_search.servers_found].addr = event.address;
-                strcpy(self->server_search.servers[self->server_search.servers_found].name, event.body.identification.name);
-                fprintf(stderr, "Server \"%s\" found\n",
-                        self->server_search.servers[self->server_search.servers_found].name);
+                strcpy(self->server_search.servers[self->server_search.servers_found].name, event.identification.name);
                 self->server_search.servers_found += 1;
             }
         }
@@ -223,7 +223,7 @@ void app_server_search(struct App *self) {
     int width = GetScreenWidth(), height = GetScreenHeight();
     BeginDrawing();
         if (GuiButton((Rectangle) {(float)width / 2 - 75, height - 34, 150, 32}, "#100#mainmenu")) {
-            self->state = appstate_main_menu;
+            self->state = AS_MAIN_MENU;
             socks_udp_destroy(self->server_search.udp_socket);
             free(self->server_search.servers);
         }
@@ -247,10 +247,12 @@ void app_server_search(struct App *self) {
                     sprintf(button_text, "%s (%s:%d)", self->server_search.servers[i].name, ip_string, port);
                 }
                 if (GuiButton(button_bounds, button_text)) {
-                    self->state = appstate_connecting;
-                    self->connecting.address = self->server_search.servers[i].addr;
-                    self->connecting.udp_socket = self->server_search.udp_socket;
                     free(self->server_search.servers);
+                    struct sockaddr_in address = self->server_search.servers[i].addr;
+                    int udp_socket = self->server_search.udp_socket;
+                    self->state = AS_CONNECTING;
+                    self->connecting.address = address;
+                    self->connecting.udp_socket = udp_socket;
                     break;
                 }
             }
@@ -292,18 +294,16 @@ void app_gameover(struct App *self) {
     int half_height = GetScreenHeight() / 2;
     BeginDrawing();
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
-        if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 120, 30}), "#211#restart")
+        if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 180, 30}), "#211#restart")
             || IsKeyPressed(KEY_ENTER)) {
             snakegame_init(&self->game, 3);
-            self->state = appstate_game;
+            self->state = AS_GAME;
         }
-        if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 120, 30}), "#100#mainmenu"))
-            self->state = appstate_main_menu;
+        if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 180, 30}), "#100#mainmenu")) {
+            snakegame_destroy(&self->game);
+            self->state = AS_MAIN_MENU;
+        }
     EndDrawing();
-}
-
-void app_destroy(struct App *self) {
-    snakegame_destroy(&self->game);
 }
 
 
@@ -329,20 +329,20 @@ int main() {
             ToggleFullscreen();
         }
         switch (app.state) {
-            case appstate_main_menu:
+            case AS_MAIN_MENU:
                 app_mainmenu(&app);
                 break;
-            case appstate_server_search:
+            case AS_SERVER_SEARCH:
                 app_server_search(&app);
                 break;
-            case appstate_connecting:
+            case AS_CONNECTING:
                 app_connecting(&app);
                 break;
-            case appstate_game:
+            case AS_GAME:
                 snake_update_dir(&app.game.snake, get_keyboard_dir());
                 if (GetTime() - prev_upd_time >= TARGET_UPDATE_TIME) {
                     if (snakegame_update(&app.game)) {
-                        app.state = appstate_gameover;
+                        app.state = AS_GAMEOVER;
                     }
                     app_game(&app);
                     prev_upd_time = GetTime();
@@ -350,16 +350,15 @@ int main() {
                     PollInputEvents();
                 }
                 break;
-            case appstate_gameover:
+            case AS_GAMEOVER:
                 app_gameover(&app);
                 break;
-            case appstate_exit:
+            case AS_EXIT:
                 goto exit;
             }
     }
 
     exit:
-    app_destroy(&app);
     CloseWindow();
     return 0;
 }

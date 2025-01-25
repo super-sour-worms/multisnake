@@ -8,10 +8,10 @@
 
 // Dir
 enum Dir {
-    dir_right,
-    dir_up,
-    dir_left,
-    dir_down
+    D_RIGHT,
+    D_UP,
+    D_LEFT,
+    D_DOWN
 };
 
 
@@ -46,16 +46,16 @@ void snake_stretch(struct Snake *self) {
     for (int i = 1; i < self->len; i++) {
         self->pos[i] = self->pos[i - 1];
         switch (self->dir) {
-            case dir_right:
+            case D_RIGHT:
                 self->pos[i].x -= 1;
                 break;
-            case dir_up:
+            case D_UP:
                 self->pos[i].y += 1;
                 break;
-            case dir_left:
+            case D_LEFT:
                 self->pos[i].x += 1;
                 break;
-            case dir_down:
+            case D_DOWN:
                 self->pos[i].y -= 1;
                 break;
         }
@@ -64,24 +64,24 @@ void snake_stretch(struct Snake *self) {
 
 void snake_update_dir(struct Snake *self, enum Dir dir) {
     switch (dir) {
-        case dir_right:
-            if (self->prev_dir != dir_left) {
-                self->dir = dir_right;
+        case D_RIGHT:
+            if (self->prev_dir != D_LEFT) {
+                self->dir = D_RIGHT;
             }
             break;
-        case dir_down:
-            if (self->prev_dir != dir_up) {
-                self->dir = dir_down;
+        case D_DOWN:
+            if (self->prev_dir != D_UP) {
+                self->dir = D_DOWN;
             }
             break;
-        case dir_left:
-            if (self->prev_dir != dir_right) {
-                self->dir = dir_left;
+        case D_LEFT:
+            if (self->prev_dir != D_RIGHT) {
+                self->dir = D_LEFT;
             }
             break;
-        case dir_up:
-            if (self->prev_dir != dir_down) {
-                self->dir = dir_up;
+        case D_UP:
+            if (self->prev_dir != D_DOWN) {
+                self->dir = D_UP;
             }
             break;
     }
@@ -92,16 +92,16 @@ void snake_move(struct Snake *self) {
         self->pos[i] = self->pos[i - 1];
     }
     switch (self->dir) {
-        case dir_right:
+        case D_RIGHT:
             self->pos[0].x += 1;
             break;
-        case dir_up:
+        case D_UP:
             self->pos[0].y -= 1;
             break;
-        case dir_left:
+        case D_LEFT:
             self->pos[0].x -= 1;
             break;
-        case dir_down:
+        case D_DOWN:
             self->pos[0].y += 1;
             break;
     }
@@ -175,7 +175,7 @@ struct SnakeGame snakegame_new() {
 void snakegame_init(struct SnakeGame *self, int apple_num) {
     self->world_size = (Vec2u16) {24, 24};
 
-    self->snake.prev_dir = self->snake.dir = dir_up;
+    self->snake.prev_dir = self->snake.dir = D_UP;
     self->snake.len = 3;
     self->snake.pos[0].x = self->world_size.x / 2;
     self->snake.pos[0].y = self->world_size.y / 2;

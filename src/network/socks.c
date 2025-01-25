@@ -1,11 +1,5 @@
-#include <asm-generic/socket.h>
-#include <stdlib.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include <stdint.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <errno.h>
 #include <arpa/inet.h>
