@@ -127,6 +127,17 @@ int protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent e
     return 1;
 }
 
+int protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
+    struct SignedPacket packet;
+    if (socks_udp_recieve(sock, &packet) != 1) {
+        return 0;
+    }
+    if (protocol_cts_deserialize_packet(&packet, event) != 0) {
+        return 0;
+    }
+    return 1;
+}
+
 
 // Server to Client
 enum StCEventType {
@@ -211,6 +222,18 @@ int protocol_stc_send_event(int sock, struct sockaddr_in addr, struct StCEvent e
         return 0;
     }
     if (socks_udp_send(sock, &packet) != 1) {
+        return 0;
+    }
+    return 1;
+}
+
+
+int protocol_stc_recieve_event(int sock, struct StCEvent *event) {
+    struct SignedPacket packet;
+    if (socks_udp_recieve(sock, &packet) != 1) {
+        return 0;
+    }
+    if (protocol_stc_deserialize_packet(&packet, event) != 0) {
         return 0;
     }
     return 1;
