@@ -204,7 +204,7 @@ void app_server_search(struct App *self) {
         self->server_search.last_broadcast = time(NULL);
     }
     
-    struct Packet packet;
+    struct SignedPacket packet;
     if (socks_udp_recieve(self->server_search.udp_socket, &packet) == 1) {
         struct StCEvent event;
         if (protocol_stc_deserialize_packet(&packet, &event) == 1 && event.type == SCET_IDENTIFICATION) {
