@@ -21,7 +21,7 @@ int dir_serialize(const enum Dir *src, uint8_t *dst) {
             *dst = 2;
             break;
         case D_DOWN:
-            *dst = 4;
+            *dst = 3;
             break;
         default:
             return 0;
@@ -33,12 +33,16 @@ int dir_deserialize(const uint8_t *src, enum Dir *dst) {
     switch (*src) {
         case 0:
             *dst = D_RIGHT;
+            break;
         case 1:
             *dst = D_UP;
+            break;
         case 2:
             *dst = D_LEFT;
+            break;
         case 3:
             *dst = D_DOWN;
+            break;
         default:
             return 0;
     }
@@ -104,7 +108,7 @@ int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent
             }
             event->type = CSET_CHANGE_DIR;
             event->change_dir.tick = ntohs(*(uint16_t *) &packet->data.buf[2]);
-            if (dir_deserialize(&packet->data.buf[1], &event->change_dir.dir) != 1) {
+            if (dir_deserialize(&packet->data.buf[4], &event->change_dir.dir) != 1) {
                 event->type = CSET_INVALID;
                 return 0;
             }
