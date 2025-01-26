@@ -87,7 +87,7 @@ int protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketData
     return 1;
 }
 
-int protocol_cts_deserialize_packet(const struct SignedPacket *packet, struct CtSEvent *event) {
+int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
     event->address = packet->addr;
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return 0;
@@ -117,7 +117,7 @@ int protocol_cts_deserialize_packet(const struct SignedPacket *packet, struct Ct
 }
 
 int protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent event) {
-    struct SignedPacket packet = { .addr = addr };
+    struct Packet packet = { .addr = addr };
     if (protocol_cts_serialize_packet(event, &packet.data) != 1) {
         return 0;
     }
@@ -128,7 +128,7 @@ int protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent e
 }
 
 int protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
-    struct SignedPacket packet;
+    struct Packet packet;
     if (socks_udp_recieve(sock, &packet) != 1) {
         return 0;
     }
@@ -189,7 +189,7 @@ int protocol_stc_serialize_packet(const struct StCEvent event, struct PacketData
     return 1;
 }
 
-int protocol_stc_deserialize_packet(const struct SignedPacket *packet, struct StCEvent *event) {
+int protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent *event) {
     event->address = packet->addr;
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return 0;
@@ -217,7 +217,7 @@ int protocol_stc_deserialize_packet(const struct SignedPacket *packet, struct St
 }
 
 int protocol_stc_send_event(int sock, struct sockaddr_in addr, struct StCEvent event) {
-    struct SignedPacket packet = { .addr = addr };
+    struct Packet packet = { .addr = addr };
     if (protocol_stc_serialize_packet(event, &packet.data) != 1) {
         return 0;
     }
@@ -229,7 +229,7 @@ int protocol_stc_send_event(int sock, struct sockaddr_in addr, struct StCEvent e
 
 
 int protocol_stc_recieve_event(int sock, struct StCEvent *event) {
-    struct SignedPacket packet;
+    struct Packet packet;
     if (socks_udp_recieve(sock, &packet) != 1) {
         return 0;
     }
