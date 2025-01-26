@@ -68,10 +68,10 @@ int socks_set_nonblocking(const int handle) {
 
 
 // TCP
-int socks_tcp_new_server(const uint16_t port, const int backlog) {
+int socks_tcp_server_new(const uint16_t port, const int backlog) {
     int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (handle <= 0) {
-        perror("socks.c: socks_tcp_new_server(): failed to create socket");
+        perror("socks.c: socks_tcp_server_new(): failed to create socket");
         return 0;
     }
     struct sockaddr_in address = {
@@ -80,13 +80,13 @@ int socks_tcp_new_server(const uint16_t port, const int backlog) {
         .sin_port = htons(port),
     };
     if (bind(handle, (const struct sockaddr*) &address, sizeof(address)) < 0) {
-        perror("socks.c: socks_tcp_new_server(): failed to bind socket");
+        perror("socks.c: socks_tcp_server_new(): failed to bind socket");
         int socks_tcp_destroy(int);
         socks_tcp_destroy(handle);
         return 0;
     }
     if (listen(handle, backlog) < 0) {
-        perror("socks.c: socks_tcp_new_server(): failed to make socket passive");
+        perror("socks.c: socks_tcp_server_new(): failed to make socket passive");
         int socks_tcp_destroy(int);
         socks_tcp_destroy(handle);
         return 0;
@@ -94,14 +94,24 @@ int socks_tcp_new_server(const uint16_t port, const int backlog) {
     return handle;
 }
 
-int socks_tcp_new_client(const uint16_t port, const struct sockaddr_in address) {
+int socks_tcp_server_accept(int handle, struct sockaddr_in *addr) {
+    socklen_t addr_size;
+    int connection = accept(handle, (struct sockaddr *)&addr, &addr_size);
+    if (connection < 0) {
+        perror("socks.c: socks_tcp_server_accept(): failed to establish connection");
+        return -1;
+    }
+    return connection;
+}
+
+int socks_tcp_client_new(const uint16_t port, const struct sockaddr_in address) {
     int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (handle <= 0) {
-        perror("socks.c: socks_tcp_new_client(): failed to create socket");
+        perror("socks.c: socks_tcp_client_new(): failed to create socket");
         return 0;
     }
     if (connect(handle, (const struct sockaddr*) &address, sizeof(address)) < 0) {
-        perror("socks.c: socks_tcp_new_client(): failed to connect");
+        perror("socks.c: socks_tcp_client_new(): failed to connect");
         int socks_tcp_destroy(int);
         socks_tcp_destroy(handle);
         return 0;
