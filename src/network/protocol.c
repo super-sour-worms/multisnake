@@ -233,7 +233,7 @@ int protocol_stc_recieve_event(int sock, struct StCEvent *event) {
     if (socks_udp_recieve(sock, &packet) != 1) {
         return 0;
     }
-    if (protocol_stc_deserialize_packet(&packet, event) != 0) {
+    if (protocol_stc_deserialize_packet(&packet, event) != 1) {
         return 0;
     }
     return 1;

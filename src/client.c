@@ -136,12 +136,13 @@ struct App {
     union {
         struct AppServerSearch {
             int udp_socket;
-            int servers_found;
+            int server_counter;
             struct FoundServer *servers;
             time_t last_broadcast;
             Vector2 scroll;
         } server_search;
         struct AppConnecting {
+            int tcp_socket;
             int udp_socket;
             struct sockaddr_in addr;
         } connecting;
@@ -151,12 +152,6 @@ struct App {
         } game;
     };
 };
-
-struct App app_new() {
-    return (struct App) {
-        .state = AS_MAIN_MENU,
-    };
-}
 
 void app_mainmenu(struct App *self) {
     int half_width = GetScreenWidth() / 2, half_height = GetScreenHeight() / 2;
@@ -173,13 +168,15 @@ void app_mainmenu(struct App *self) {
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height, 180, 30}), "#172#multiplayer")) {
             self->state = AS_SERVER_SEARCH;
-            self->server_search.scroll = (Vector2) {0, 0};
-            self->server_search.udp_socket = socks_udp_new(0);
-            socks_udp_set_nonblocking(self->server_search.udp_socket);
+            self->server_search = (struct AppServerSearch) {
+                .scroll = {0, 0},
+                .udp_socket = socks_udp_new(0),
+                .servers = malloc(0),
+                .server_counter = 0,
+                .last_broadcast = 0,
+            };
+            socks_set_nonblocking(self->server_search.udp_socket);
             socks_udp_allow_broadcast(self->server_search.udp_socket);
-            self->server_search.servers_found = 0;
-            self->server_search.servers = malloc(0);
-            self->server_search.last_broadcast = 0;
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 60, 80, 30}), "#159#exit")) {
             self->state = AS_EXIT;
@@ -189,7 +186,7 @@ void app_mainmenu(struct App *self) {
 }
 
 int is_server_new(struct AppServerSearch *server_search, struct sockaddr_in *addr) {
-    for (int i = 0; i < server_search->servers_found; i++) {
+    for (int i = 0; i < server_search->server_counter; i++) {
         if (!memcmp(&server_search->servers[i].addr, addr, sizeof(*addr))) {
             return false;
         }
@@ -203,21 +200,19 @@ void app_server_search(struct App *self) {
                                 (struct CtSEvent) { .type = CSET_SERVER_SEARCH });
         self->server_search.last_broadcast = time(NULL);
     }
-    
-    struct SignedPacket packet;
-    if (socks_udp_recieve(self->server_search.udp_socket, &packet) == 1) {
-        struct StCEvent event;
-        if (protocol_stc_deserialize_packet(&packet, &event) == 1 && event.type == SCET_IDENTIFICATION) {
-            if (is_server_new(&self->server_search, &packet.addr)) {
-                self->server_search.servers =
-                    realloc(self->server_search.servers,
-                            (self->server_search.servers_found + 1) * sizeof(struct FoundServer));
-                self->server_search.servers[self->server_search.servers_found].addr = event.address;
-                strcpy(self->server_search.servers[self->server_search.servers_found].name, event.identification.name);
-                self->server_search.servers_found += 1;
-            }
+
+    struct StCEvent event;
+    if (protocol_stc_recieve_event(self->server_search.udp_socket, &event) == 1 && event.type == SCET_IDENTIFICATION) {
+        if (is_server_new(&self->server_search, &event.address)) {
+            self->server_search.servers =
+                realloc(self->server_search.servers,
+                        (self->server_search.server_counter + 1) * sizeof(struct FoundServer));
+            self->server_search.servers[self->server_search.server_counter].addr = event.address;
+            strcpy(self->server_search.servers[self->server_search.server_counter].name, event.identification.name);
+            self->server_search.server_counter += 1;
         }
     }
+
     int width = GetScreenWidth(), height = GetScreenHeight();
     BeginDrawing();
         if (GuiButton((Rectangle) {(float)width / 2 - 75, height - 34, 150, 32}, "#100#mainmenu")) {
@@ -228,12 +223,12 @@ void app_server_search(struct App *self) {
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         Rectangle view;
         GuiScrollPanel((Rectangle) {0, 0, width, height - 36}, "servers",
-                       (Rectangle) {0, 0, width - 2, 32 * self->server_search.servers_found + 8},
+                       (Rectangle) {0, 0, width - 2, 32 * self->server_search.server_counter + 8},
                        &self->server_search.scroll, &view);
-        if (self->server_search.servers_found == 0) {
+        if (self->server_search.server_counter == 0) {
             gui_draw_centred_text("LOOKING FOR SERVERS", width / 2, height / 2, 30, GRAY);
         } else {
-            for (int i = 0; i < self->server_search.servers_found; i++) {
+            for (int i = 0; i < self->server_search.server_counter; i++) {
                 Rectangle button_bounds = {view.x + 4, view.y + self->server_search.scroll.y + (34 * i) + 4, view.width - 8, 32};
                 char ip_string[32];
                 socks_address_get_ip4_str(self->server_search.servers[i].addr, ip_string);
@@ -249,8 +244,11 @@ void app_server_search(struct App *self) {
                     struct sockaddr_in address = self->server_search.servers[i].addr;
                     int udp_socket = self->server_search.udp_socket;
                     self->state = AS_CONNECTING;
-                    self->connecting.addr = address;
-                    self->connecting.udp_socket = udp_socket;
+                    self->connecting = (struct AppConnecting) {
+                        .tcp_socket = socks_tcp_client_new(0, address),
+                        .udp_socket = udp_socket,
+                        .addr = address,
+                    };
                     socks_udp_disallow_broadcast(self->connecting.udp_socket);
                     break;
                 }
@@ -265,8 +263,7 @@ void app_connecting(struct App *self) {
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         gui_draw_centred_text("connecting...", half_width, half_height, 40, GRAY);
     EndDrawing();
-
-    socks_tcp_new_client(0, self->connecting.addr);
+    // TODO establish connection
 }
 
 void app_draw_game(struct App *self) {
@@ -316,7 +313,7 @@ int main() {
     SetTargetFPS(TARGET_FPS);
     SetWindowMinSize(480, 360);
     srand(time(NULL));
-    struct App app = app_new();
+    struct App app = {AS_MAIN_MENU};
     GuiSetStyle(DEFAULT, TEXT_SIZE, 20);
     GuiSetStyle(DEFAULT, TEXT_SPACING, 4);
 
