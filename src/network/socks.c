@@ -37,18 +37,6 @@ uint16_t socks_address_get_port(const struct sockaddr_in addr) {
 }
 
 
-// Packet
-struct PacketData {
-    uint8_t buf[256];
-    size_t buf_len;
-};
-
-struct SignedPacket {
-    struct PacketData data;
-    struct sockaddr_in addr;
-};
-
-
 // TCP/UDP
 int socks_set_blocking(const int handle) {
     if (fcntl(handle, F_SETFL, O_NONBLOCK, 0) == -1) {
@@ -68,6 +56,16 @@ int socks_set_nonblocking(const int handle) {
 
 
 // TCP
+struct Connection {
+    int handle;
+    struct sockaddr_in addr;
+};
+
+struct PacketData {
+    uint8_t buf[256];
+    size_t buf_len;
+};
+
 int socks_tcp_server_new(const uint16_t port, const int backlog) {
     int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (handle <= 0) {
@@ -94,14 +92,15 @@ int socks_tcp_server_new(const uint16_t port, const int backlog) {
     return handle;
 }
 
-int socks_tcp_server_accept(int handle, struct sockaddr_in *addr) {
+int socks_tcp_server_accept(int handle, struct Connection *conn) {
     socklen_t addr_size;
-    int connection = accept(handle, (struct sockaddr *)&addr, &addr_size);
-    if (connection < 0) {
+    int conn_handle = accept(handle, (struct sockaddr *)&conn->addr, &addr_size);
+    if (conn_handle < 0) {
         perror("socks.c: socks_tcp_server_accept(): failed to establish connection");
-        return -1;
+        return 0;
     }
-    return connection;
+    conn->handle = conn_handle;
+    return 1;
 }
 
 int socks_tcp_client_new(const uint16_t port, const struct sockaddr_in address) {
@@ -149,6 +148,12 @@ int socks_tcp_destroy(const int handle) {
 
 
 // UDP
+
+struct Packet {
+    struct PacketData data;
+    struct sockaddr_in addr;
+};
+
 int socks_udp_new(const uint16_t port) {
     int handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (handle <= 0) {
@@ -188,7 +193,7 @@ int socks_udp_allow_broadcast(const int handle) {
     return 1;
 }
 
-int socks_udp_send(const int handle, const struct SignedPacket *packet) {
+int socks_udp_send(const int handle, const struct Packet *packet) {
     int sent_len = sendto(handle, packet->data.buf, packet->data.buf_len, 0, (struct sockaddr *) &packet->addr, sizeof(packet->addr));
     if (sent_len != packet->data.buf_len) {
         perror("socks.c: socks_udp_send(): failed to send packet");
@@ -197,7 +202,7 @@ int socks_udp_send(const int handle, const struct SignedPacket *packet) {
     return 1;
 }
 
-int socks_udp_recieve(const int handle, struct SignedPacket *packet) {
+int socks_udp_recieve(const int handle, struct Packet *packet) {
     socklen_t addr_len = sizeof(packet->addr);
     packet->data.buf_len = recvfrom(handle, &packet->data.buf, 256, 0, (struct sockaddr *) &packet->addr, &addr_len);
     if (packet->data.buf_len == -1) {
