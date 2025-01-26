@@ -65,41 +65,46 @@ struct CtSEvent {
 };
 
 
-int protocol_cts_serialize_packet(const struct CtSEvent event, struct Packet *packet) {
-    packet->buf[0] = PROTOCOL_VERSION;
+int protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketData *data) {
+    data->buf[0] = PROTOCOL_VERSION;
     switch (event.type) {
         case CSET_SERVER_SEARCH: // 0x00
-            packet->buf[1] = 0x00;
-            packet->buf_len = 2;
+            data->buf[1] = 0x00;
+            data->buf_len = 2;
             break;
         case CSET_CHANGE_DIR: // 0x10
-            packet->buf[1] = 0x10;
-            *(uint16_t *) &packet->buf[2] = htons(event.change_dir.tick);
-            if (dir_serialize(&event.change_dir.dir, &packet->buf[4]) != 1) {
+            data->buf[1] = 0x10;
+            *(uint16_t *) &data->buf[2] = htons(event.change_dir.tick);
+            if (dir_serialize(&event.change_dir.dir, &data->buf[4]) != 1) {
                 return 0;
             }
-            packet->buf_len = 5;
+            data->buf_len = 5;
             break;
         default: // 0x??
-            packet->buf_len = 0;
+            data->buf_len = 0;
             return 0;
     }
     return 1;
 }
 
-int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
+int protocol_cts_deserialize_packet(const struct SignedPacket *packet, struct CtSEvent *event) {
     event->address = packet->addr;
-    if (packet->buf_len < 2 || packet->buf[0] != PROTOCOL_VERSION) {
+    if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return 0;
     }
-    switch (packet->buf[1]) {
+    // TODO Buf len checks
+    switch (packet->data.buf[1]) {
         case 0x00: // Server Search
             event->type = CSET_SERVER_SEARCH;
             break;
         case 0x10: // Change Direction
+            if (packet->data.buf_len < 5) {
+                event->type = CSET_INVALID;
+                return 0;
+            }
             event->type = CSET_CHANGE_DIR;
-            event->change_dir.tick = ntohs(*(uint16_t *) &packet->buf[2]);
-            if (dir_deserialize(&packet->buf[1], &event->change_dir.dir) != 1) {
+            event->change_dir.tick = ntohs(*(uint16_t *) &packet->data.buf[2]);
+            if (dir_deserialize(&packet->data.buf[1], &event->change_dir.dir) != 1) {
                 event->type = CSET_INVALID;
                 return 0;
             }
@@ -112,8 +117,8 @@ int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent
 }
 
 int protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent event) {
-    struct Packet packet = { .addr = addr };
-    if (protocol_cts_serialize_packet(event, &packet) != 1) {
+    struct SignedPacket packet = { .addr = addr };
+    if (protocol_cts_serialize_packet(event, &packet.data) != 1) {
         return 0;
     }
     if (socks_udp_send(sock, &packet) != 1) {
@@ -150,21 +155,21 @@ struct StCEvent {
     };
 };
 
-int protocol_stc_serialize_packet(const struct StCEvent event, struct Packet *packet) {
-    packet->buf[0] = PROTOCOL_VERSION;
+int protocol_stc_serialize_packet(const struct StCEvent event, struct PacketData *data) {
+    data->buf[0] = PROTOCOL_VERSION;
     switch (event.type) {
         case SCET_IDENTIFICATION: // Identification
-            packet->buf[1] = 0x00;
-            memcpy(&packet->buf[2], event.identification.name, 32);
-            packet->buf[33] = '\0';
-            packet->buf_len = 34;
+            data->buf[1] = 0x00;
+            memcpy(&data->buf[2], event.identification.name, 32);
+            data->buf[33] = '\0';
+            data->buf_len = 34;
             break;
         case SCET_DIR_CHANGED:
-            packet->buf[1] = 0x10;
+            data->buf[1] = 0x10;
             // TODO Serialize
             break;
         case SCET_APPLE_EATEN:
-            packet->buf[1] = 0x11;
+            data->buf[1] = 0x11;
             // TODO Serialize
             break;
         default:
@@ -173,15 +178,16 @@ int protocol_stc_serialize_packet(const struct StCEvent event, struct Packet *pa
     return 1;
 }
 
-int protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent *event) {
+int protocol_stc_deserialize_packet(const struct SignedPacket *packet, struct StCEvent *event) {
     event->address = packet->addr;
-    if (packet->buf_len < 2 || packet->buf[0] != PROTOCOL_VERSION) {
+    if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return 0;
     }
-    switch (packet->buf[1]) {
+    // TODO Buf len checks
+    switch (packet->data.buf[1]) {
         case 0x00: // Identification
             event->type = SCET_IDENTIFICATION;
-            memcpy(event->identification.name, &packet->buf[2], 32);
+            memcpy(event->identification.name, &packet->data.buf[2], 32);
             event->identification.name[31] = '\0';
             break;
         case 0x10: // Dir Changed
@@ -195,6 +201,17 @@ int protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent
         default:
             event->type = SCET_INVALID;
             return 0;
+    }
+    return 1;
+}
+
+int protocol_stc_send_event(int sock, struct sockaddr_in addr, struct StCEvent event) {
+    struct SignedPacket packet = { .addr = addr };
+    if (protocol_stc_serialize_packet(event, &packet.data) != 1) {
+        return 0;
+    }
+    if (socks_udp_send(sock, &packet) != 1) {
+        return 0;
     }
     return 1;
 }
