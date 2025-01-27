@@ -1,5 +1,4 @@
 #include <fcntl.h>
-#include <sys/socket.h>
 #include <unistd.h>
 #include <stdio.h>
 #include <errno.h>
@@ -118,24 +117,20 @@ int socks_tcp_client_new(const uint16_t port, const struct sockaddr_in address) 
     return handle;
 }
 
-int socks_tcp_send(const int handle, const struct PacketData *data) {
-    int sent_len = send(handle, data->buf, data->buf_len, 0);
-    if (sent_len != data->buf_len) {
-        perror("socks.c: socks_tcp_send(): failed to send packet");
-        return 0;
+int socks_tcp_send(const int handle, void *data, size_t data_len) {
+    size_t sent_len = write(handle, data, data_len);
+    if (sent_len != data_len) {
+        perror("socks.c: socks_tcp_send(): failed to send data");
     }
-    return 1;
+    return sent_len;
 }
 
-int socks_tcp_recieve(const int handle, struct PacketData *data) {
-    data->buf_len = recv(handle, &data->buf, 256, 0);
-    if (data->buf_len == -1) {
-        if (errno != 11) {
-            perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
-        }
-        return 0;
+int socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
+    size_t read_len = read(handle, data, buf_size);
+    if (read_len == -1 && errno != 11) {
+        perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
     }
-    return 1;
+    return read_len;
 }
 
 int socks_tcp_destroy(const int handle) {
