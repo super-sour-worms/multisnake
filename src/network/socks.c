@@ -1,3 +1,4 @@
+#include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -94,7 +95,7 @@ int socks_tcp_server_new(const uint16_t port, const int backlog) {
 int socks_tcp_server_accept(int handle, struct Connection *conn) {
     socklen_t addr_size;
     int conn_handle = accept(handle, (struct sockaddr *)&conn->addr, &addr_size);
-    if (conn_handle < 0) {
+    if (conn_handle < 0 && errno != EAGAIN) {
         perror("socks.c: socks_tcp_server_accept(): failed to establish connection");
         return 0;
     }
@@ -127,7 +128,7 @@ int socks_tcp_send(const int handle, void *data, size_t data_len) {
 
 size_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
     size_t read_len = read(handle, data, buf_size);
-    if (read_len == -1 && errno != 11) {
+    if (read_len == -1 && errno != EAGAIN) {
         perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
     }
     return read_len;
@@ -201,7 +202,7 @@ int socks_udp_recieve(const int handle, struct Packet *packet) {
     socklen_t addr_len = sizeof(packet->addr);
     packet->data.buf_len = recvfrom(handle, &packet->data.buf, 256, 0, (struct sockaddr *) &packet->addr, &addr_len);
     if (packet->data.buf_len == -1) {
-        if (errno != 11) {
+        if (errno != EAGAIN) {
             perror("socks.c: socks_udp_recieve(): failed to recieve packet");
         }
         return 0;
