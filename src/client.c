@@ -1,6 +1,4 @@
 static const double TARGET_FPS = 60;
-static const double TARGET_UPDATE_FREQ = 6;
-static const double TARGET_UPDATE_TIME = 1 / TARGET_UPDATE_FREQ;
 static const int SCREEN_WIDTH = 1080;
 static const int SCREEN_HEIGHT = 720;
 static const int SERVER_SEARCH_BROADCAST_UPDATE = 5;
@@ -58,13 +56,13 @@ void gui_draw_centred_text(char *text, int x, int y, int size, Color color) {
     DrawTextEx(font, text, (Vector2){x, y}, size, (float)size / 10, color);
 }
 
-int gui_get_cell_size(const Vec2u16 *world_size) {
+int gui_get_cell_size(const Vec2i16 *world_size) {
     int max_world_dim = MAX(world_size->x, world_size->y);
     int min_screen_dim = MIN(GetScreenWidth(), GetScreenHeight());
     return min_screen_dim / max_world_dim;
 }
 
-Rectangle gui_get_drawable_rect(const Vec2u16 *world_size) {
+Rectangle gui_get_drawable_rect(const Vec2i16 *world_size) {
     int cell_size = gui_get_cell_size(world_size);
     int offset_x = (GetScreenWidth() - (cell_size * world_size->x));
     int offset_y = (GetScreenHeight() - (cell_size * world_size->y));
@@ -76,7 +74,7 @@ Rectangle gui_get_drawable_rect(const Vec2u16 *world_size) {
     };
 }
 
-Rectangle gui_get_cell_rect(Vec2u16 *pos, const Vec2u16 *world_size) {
+Rectangle gui_get_cell_rect(Vec2i16 *pos, const Vec2i16 *world_size) {
     int cell_size = gui_get_cell_size(world_size);
     Rectangle drawable = gui_get_drawable_rect(world_size);
     return (Rectangle){
@@ -102,12 +100,14 @@ Color color_linterp(Color a, Color b, float perc) {
 Color color_get_apple_color(const struct Apple *self) {
     switch (self->color) {
         case 0:
-            return RED;
+            return (Color) {0, 0, 0, 0};
         case 1:
-            return GREEN;
+            return RED;
         case 2:
-            return DARKBLUE;
+            return GREEN;
         case 3:
+            return DARKBLUE;
+        case 4:
             return VIOLET;
         default:
             return BLACK;
@@ -118,10 +118,11 @@ Color color_get_apple_color(const struct Apple *self) {
 // App state
 enum AppState {
     AS_MAIN_MENU,
+    AS_SINGLEPLAYER,
+    AS_GAMEOVER,
     AS_SERVER_SEARCH,
     AS_CONNECTING,
-    AS_GAME,
-    AS_GAMEOVER,
+    AS_MULTIPLAYER,
     AS_EXIT,
 };
 
@@ -134,9 +135,12 @@ struct FoundServer {
 struct App {
     enum AppState state;
     union {
+        struct AppSinglePlayer {
+            struct SnakeGame snakegame;
+            double last_update_time;
+        } singleplayer;
         struct AppServerSearch {
-            int udp_socket;
-            int server_counter;
+            int udp_socket, server_counter;
             struct FoundServer *servers;
             time_t last_broadcast;
             Vector2 scroll;
@@ -146,10 +150,12 @@ struct App {
             int udp_socket;
             struct sockaddr_in addr;
         } connecting;
-        struct AppGame {
+        struct AppMultiplayer {
             struct SnakeGame snakegame;
+            struct sockaddr_in serv_addr;
+            int tcp_socket, udp_socket;
             double last_update_time;
-        } game;
+        } multiplayer;
     };
 };
 
@@ -161,10 +167,10 @@ void app_mainmenu(struct App *self) {
         gui_draw_centred_text("school project written in c, using raylib+raygui, and bsd sockets",
                               half_width, (half_height - 45) * 2 / 3, 20, GRAY);
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 60, 180, 30}), "#131#singleplayer")) {
-            self->state = AS_GAME;
-            self->game.snakegame = snakegame_new();
-            self->game.last_update_time = GetTime();
-            snakegame_init(&self->game.snakegame, 3);
+            self->state = AS_SINGLEPLAYER;
+            self->singleplayer.snakegame = snakegame_new();
+            self->singleplayer.last_update_time = GetTime();
+            snakegame_init(&self->singleplayer.snakegame, 3);
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height, 180, 30}), "#172#multiplayer")) {
             self->state = AS_SERVER_SEARCH;
@@ -233,12 +239,7 @@ void app_server_search(struct App *self) {
                 char ip_string[32];
                 socks_address_get_ip4_str(self->server_search.servers[i].addr, ip_string);
                 char button_text[64];
-                uint16_t port = socks_address_get_port(self->server_search.servers[i].addr);
-                if (port == SERVER_PORT) {
-                    sprintf(button_text, "%s (%s)", self->server_search.servers[i].name, ip_string);
-                } else {
-                    sprintf(button_text, "%s (%s:%d)", self->server_search.servers[i].name, ip_string, port);
-                }
+                sprintf(button_text, "%s (%s)", self->server_search.servers[i].name, ip_string);
                 if (GuiButton(button_bounds, button_text)) {
                     free(self->server_search.servers);
                     struct sockaddr_in address = self->server_search.servers[i].addr;
@@ -263,27 +264,46 @@ void app_connecting(struct App *self) {
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         gui_draw_centred_text("connecting...", half_width, half_height, 40, GRAY);
     EndDrawing();
-    // TODO establish connection
+    struct sockaddr_in udp_addr;
+    socklen_t len;
+    getsockname(self->connecting.udp_socket, (struct sockaddr *) &udp_addr, &len);
+    int udp_port = ntohs(udp_addr.sin_port);
+    printf("udp port: %d\n", udp_port);
+    char buffer[8];
+    sprintf(buffer, "%d\n", udp_port);
+    socks_tcp_send(self->connecting.tcp_socket, buffer, strlen(buffer) + 1);
+    // TODO sync game
+    int tcp_socket = self->connecting.tcp_socket, udp_socket = self->connecting.udp_socket;
+    struct sockaddr_in serv_addr = self->connecting.addr;
+    self->state = AS_MULTIPLAYER;
+    self->multiplayer = (struct AppMultiplayer) {
+        .last_update_time = GetTime(),
+        .snakegame = snakegame_new(),
+        .tcp_socket = tcp_socket,
+        .udp_socket = udp_socket,
+        .serv_addr = serv_addr,
+    };
+    snakegame_init(&self->multiplayer.snakegame, 3);
 }
 
-void app_draw_game(struct App *self) {
+void app_draw_game(struct SnakeGame *game) {
     BeginDrawing();
         ClearBackground(DARKGRAY);
-        DrawRectangleRec(gui_get_drawable_rect(&self->game.snakegame.world_size), LIGHTGRAY);
-        for (int x = 0; x < self->game.snakegame.world_size.x; x++)
-            for (int y = 0; y < self->game.snakegame.world_size.y; y++) {
-                Vec2u16 pos = {x, y};
-                Rectangle rect = gui_get_cell_rect(&pos, &self->game.snakegame.world_size);
+        DrawRectangleRec(gui_get_drawable_rect(&game->world_size), LIGHTGRAY);
+        for (int x = 0; x < game->world_size.x; x++)
+            for (int y = 0; y < game->world_size.y; y++) {
+                Vec2i16 pos = {x, y};
+                Rectangle rect = gui_get_cell_rect(&pos, &game->world_size);
                 DrawRectangleRec((Rectangle){rect.x, rect.y, rect.width - 1, rect.height - 1}, RAYWHITE);
             }
-        for (int i = 0; i < self->game.snakegame.snake.len; i++) {
-            float perc = (float)i / (self->game.snakegame.snake.len - 1);
-            Color seg_color = color_linterp((Color){0, 56, 168, 255}, (Color){214, 2, 112, 255}, perc);
-            DrawRectangleRec(gui_get_cell_rect(&self->game.snakegame.snake.pos[i], &self->game.snakegame.world_size), seg_color);
+        for (int i = 0; i < game->snake.len; i++) {
+            float perc = (float)i / (game->snake.len - 1);
+            Color seg_color = color_linterp((Color) {0, 56, 168, 255}, (Color) {214, 2, 112, 255}, perc);
+            DrawRectangleRec(gui_get_cell_rect(&game->snake.pos[i], &game->world_size), seg_color);
         }
-        for (int i = 0; i < self->game.snakegame.apple_num; i++) {
-            DrawRectangleRec(gui_get_cell_rect(&self->game.snakegame.apples[i].pos, &self->game.snakegame.world_size),
-                             color_get_apple_color(&self->game.snakegame.apples[i]));
+        for (int i = 0; i < game->apple_num; i++) {
+            DrawRectangleRec(gui_get_cell_rect(&game->apples[i].pos, &game->world_size),
+                             color_get_apple_color(&game->apples[i]));
         }
     EndDrawing();
 }
@@ -295,12 +315,12 @@ void app_gameover(struct App *self) {
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 180, 30}), "#211#restart")
             || IsKeyPressed(KEY_ENTER)) {
-            self->game.last_update_time = GetTime();
-            snakegame_init(&self->game.snakegame, 3);
-            self->state = AS_GAME;
+            self->singleplayer.last_update_time = GetTime();
+            snakegame_init(&self->singleplayer.snakegame, 3);
+            self->state = AS_SINGLEPLAYER;
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 180, 30}), "#100#mainmenu")) {
-            snakegame_destroy(&self->game.snakegame);
+            snakegame_destroy(&self->singleplayer.snakegame);
             self->state = AS_MAIN_MENU;
         }
     EndDrawing();
@@ -337,15 +357,68 @@ int main() {
             case AS_CONNECTING:
                 app_connecting(&app);
                 break;
-            case AS_GAME:
-                snake_update_dir(&app.game.snakegame.snake, get_keyboard_dir());
-                if (GetTime() - app.game.last_update_time >= TARGET_UPDATE_TIME) {
-                    if (snakegame_update(&app.game.snakegame)) {
+            case AS_SINGLEPLAYER:
+                snake_update_dir(&app.singleplayer.snakegame.snake, get_keyboard_dir());
+                if (GetTime() - app.singleplayer.last_update_time >= TARGET_UPDATE_TIME) {
+                    struct SnakeGame *game = &app.singleplayer.snakegame;
+                    snake_move(&game->snake);
+                    for (int i = 0; i < game->apple_num; i++) {
+                        if (vec2u16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
+                            apple_init(&game->apples[i], game);
+                            snake_make_longer(&game->snake);
+                        }
+                    }
+                    if (snake_is_eating_itself(&game->snake) || snake_is_eating_wall(&game->snake, game->world_size)) {
                         app.state = AS_GAMEOVER;
                     }
-                    app_draw_game(&app);
-                    app.game.last_update_time = GetTime();
+                    game->snake.prev_dir = game->snake.dir;
+                    app_draw_game(game);
+                    game->tick += 1;
+                    app.singleplayer.last_update_time = GetTime();
                 } else {
+                    PollInputEvents();
+                }
+                break;
+            case AS_MULTIPLAYER:
+                if (snake_update_dir(&app.multiplayer.snakegame.snake, get_keyboard_dir())) {
+                    struct CtSEvent event = {
+                        .type = CSET_CHANGE_DIR,
+                        .change_dir.dir = app.singleplayer.snakegame.snake.dir,
+                        .change_dir.tick = app.multiplayer.snakegame.tick,
+                    };
+                    protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, event);
+                }
+                if (GetTime() - app.multiplayer.last_update_time >= TARGET_UPDATE_TIME) {
+                    struct SnakeGame *game = &app.multiplayer.snakegame;
+                    snake_move(&game->snake);
+                    for (int i = 0; i < game->apple_num; i++) {
+                        if (vec2u16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
+                            game->apples[i].color = 0;
+                            game->apples[i].pos = (Vec2i16) {-1, -1};
+                            snake_make_longer(&game->snake);
+                        }
+                    }
+                    // TODO gameover
+                    game->snake.prev_dir = game->snake.dir;
+                    app_draw_game(game);
+                    game->tick += 1;
+                    app.multiplayer.last_update_time = GetTime();
+                } else {
+                    struct StCEvent event;
+                    while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event) == 1) {
+                        switch (event.type) {
+                            case SCET_APPLE_EATEN: {
+                                printf("apple eaten\n");
+                                struct SnakeGame *game = &app.multiplayer.snakegame;
+                                game->apples[event.apple_eaten.apple_id] = event.apple_eaten.new_apple;
+                                // TODO grow snakes
+                                break;
+                            }
+                            default:
+                                printf("invalid event\n");
+                                break;
+                        }
+                    }
                     PollInputEvents();
                 }
                 break;
