@@ -125,7 +125,7 @@ int socks_tcp_send(const int handle, void *data, size_t data_len) {
     return sent_len;
 }
 
-int socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
+size_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
     size_t read_len = read(handle, data, buf_size);
     if (read_len == -1 && errno != 11) {
         perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
