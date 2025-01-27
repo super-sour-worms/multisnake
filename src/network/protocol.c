@@ -49,6 +49,28 @@ int dir_deserialize(const uint8_t *src, enum Dir *dst) {
     return 1;
 }
 
+void vec2i16_serialize(const Vec2i16 *src, uint8_t *dst) {
+    *(uint16_t *) &dst[0] = htons(src->x);
+    *(uint16_t *) &dst[2] = htons(src->y);
+}
+
+void vec2i16_deserialize(const uint8_t *src, Vec2i16 *dst) {
+    *dst = (Vec2i16) {
+        .x = ntohs(*(uint16_t *) &src[0]),
+        .y = ntohs(*(uint16_t *) &src[2]),
+    };
+}
+
+void apple_serialize(const struct Apple *src, uint8_t *dst) {
+    vec2i16_serialize(&src->pos, &dst[0]);
+    dst[4] = src->color;
+}
+
+void apple_deserialize(const uint8_t *src, struct Apple *dst) {
+    vec2i16_deserialize(&src[0], &dst->pos);
+    dst->color = src[4];
+}
+
 
 // Client to Server
 enum CtSEventType {
@@ -96,7 +118,6 @@ int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return 0;
     }
-    // TODO Buf len checks
     switch (packet->data.buf[1]) {
         case 0x00: // Server Search
             event->type = CSET_SERVER_SEARCH;
@@ -134,6 +155,7 @@ int protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent e
 int protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
     struct Packet packet;
     if (socks_udp_recieve(sock, &packet) != 1) {
+        event->type = CSET_INVALID;
         return 0;
     }
     if (protocol_cts_deserialize_packet(&packet, event) != 0) {
@@ -185,7 +207,10 @@ int protocol_stc_serialize_packet(const struct StCEvent event, struct PacketData
             break;
         case SCET_APPLE_EATEN:
             data->buf[1] = 0x11;
-            // TODO Serialize
+            data->buf[2] = event.apple_eaten.snake_id;
+            data->buf[3] = event.apple_eaten.apple_id;
+            apple_serialize(&event.apple_eaten.new_apple, &data->buf[4]);
+            data->buf_len = 9;
             break;
         default:
             return 0;
@@ -211,7 +236,9 @@ int protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent
             break;
         case 0x11: // Apple Eaten
             event->type = SCET_APPLE_EATEN;
-            // TODO Deserialize
+            event->apple_eaten.snake_id = packet->data.buf[2];
+            event->apple_eaten.apple_id = packet->data.buf[3];
+            apple_deserialize(&packet->data.buf[4], &event->apple_eaten.new_apple);
             break;
         default:
             event->type = SCET_INVALID;
@@ -235,6 +262,7 @@ int protocol_stc_send_event(int sock, struct sockaddr_in addr, struct StCEvent e
 int protocol_stc_recieve_event(int sock, struct StCEvent *event) {
     struct Packet packet;
     if (socks_udp_recieve(sock, &packet) != 1) {
+        event->type = SCET_INVALID;
         return 0;
     }
     if (protocol_stc_deserialize_packet(&packet, event) != 1) {
