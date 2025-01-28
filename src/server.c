@@ -126,7 +126,6 @@ int main() {
             usleep(8 * 1000);
         } else {
             usleep(500 * 1000);
-            
         }
     }
     socks_udp_destroy(server.udp_socket);
