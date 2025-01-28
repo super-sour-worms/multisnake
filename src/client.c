@@ -269,7 +269,7 @@ void app_connecting(struct App *self) {
     getsockname(self->connecting.udp_socket, (struct sockaddr *) &udp_addr, &len);
     int udp_port = ntohs(udp_addr.sin_port);
     char buffer[24];
-    sprintf(buffer, "udp_port=%d\n", udp_port);
+    sprintf(buffer, "udp_port=%hd\n", udp_port);
     socks_tcp_send(self->connecting.tcp_socket, buffer, strlen(buffer) + 1);
     // TODO sync game
     int tcp_socket = self->connecting.tcp_socket, udp_socket = self->connecting.udp_socket;

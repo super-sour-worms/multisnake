@@ -35,9 +35,8 @@ void server_accept_connection(struct Server *serv, struct Connection *conn) {
     serv->server_game.client_tcp_buffer = protocol_tcp_buffer_new(conn->handle);
     char *message;
     if ((message = protocol_tcp_buffer_get_message(&serv->server_game.client_tcp_buffer)) != NULL) {
-        printf("message: \"%s\"\n", message);
-    } else {
-        printf("empty message :(\n");
+        sscanf(message, "udp_port=%hd\n", &serv->server_game.client_udp_addr.sin_port);
+        serv->server_game.client_udp_addr.sin_port = htons(serv->server_game.client_udp_addr.sin_port);
     }
 }
 
