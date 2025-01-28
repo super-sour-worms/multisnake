@@ -120,12 +120,13 @@ int socks_tcp_client_new(const uint16_t port, const struct sockaddr_in address) 
     return handle;
 }
 
-int socks_tcp_send(const int handle, void *data, size_t data_len) {
-    size_t sent_len = write(handle, data, data_len);
+ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
+    ssize_t sent_len = write(handle, data, data_len);
     if (sent_len != data_len) {
         perror("socks.c: socks_tcp_send(): failed to send data");
+        return 0;
     }
-    return sent_len;
+    return 1;
 }
 
 ssize_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
