@@ -11,7 +11,6 @@ struct ServerSideGame {
     struct SnakeGame game;
     int is_game_going;
     double update_time;
-    int client_tcp_connection;
     struct TCPBuffer client_tcp_buffer;
     struct sockaddr_in client_udp_addr;
 };
@@ -29,13 +28,34 @@ double get_time() {
     return spec.tv_sec + (spec.tv_nsec / 1.e9);
 }
 
+void server_send_gamestate(struct SnakeGame *game, int tcp_socket) {
+    char buffer[2048];
+    sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[",
+            game->tick, game->world_size.x, game->world_size.y, game->snake.len, game->snake.prev_dir, game->snake.dir);
+    for (int i = 0; i < game->snake.len; i++) {
+        sprintf(buffer + strlen(buffer), "(%d %d), ", game->snake.pos[i].x, game->snake.pos[i].y);
+    }
+    sprintf(buffer + strlen(buffer), "]\napple_num=%u\napple_pos=[", game->apple_num);
+    for (int i = 0; i < game->apple_num; i++) {
+        sprintf(buffer + strlen(buffer), "(%d %d), ", game->apples[i].pos.x, game->apples[i].pos.y);
+    }
+    sprintf(buffer + strlen(buffer), "]\napple_colors=[");
+    for (int i = 0; i < game->apple_num; i++) {
+        sprintf(buffer + strlen(buffer), "%u, ", game->apples[i].color);
+    }
+    sprintf(buffer + strlen(buffer), "]\n");
+    if (socks_tcp_send(tcp_socket, buffer, strlen(buffer) + 1) != 1) {
+        fprintf(stderr, "server.c: server_send_gamestate(): failed to send buffer\n");
+    }
+}
+
 void server_accept_connection(struct Server *serv, struct Connection *conn) {
     socks_set_nonblocking(conn->handle);
     serv->server_game.client_udp_addr = conn->addr;
     serv->server_game.client_tcp_buffer = protocol_tcp_buffer_new(conn->handle);
     char *message;
     if ((message = protocol_tcp_buffer_get_message(&serv->server_game.client_tcp_buffer)) != NULL) {
-        sscanf(message, "udp_port=%hd\n", &serv->server_game.client_udp_addr.sin_port);
+        sscanf(message, "udp_port=%hu\n", &serv->server_game.client_udp_addr.sin_port);
         serv->server_game.client_udp_addr.sin_port = htons(serv->server_game.client_udp_addr.sin_port);
     }
 }
@@ -44,6 +64,7 @@ void start_server_game(struct ServerSideGame *server_game) {
     snakegame_init(&server_game->game, 3);
     server_game->update_time = get_time();
     server_game->is_game_going = 1;
+    server_send_gamestate(&server_game->game, server_game->client_tcp_buffer.sock);
 }
 
 void server_update_game(struct Server *server) {

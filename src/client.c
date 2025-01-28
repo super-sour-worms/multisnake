@@ -153,7 +153,8 @@ struct App {
         struct AppMultiplayer {
             struct SnakeGame snakegame;
             struct sockaddr_in serv_addr;
-            int tcp_socket, udp_socket;
+            struct TCPBuffer tcp_buffer;
+            int udp_socket;
             double last_update_time;
         } multiplayer;
     };
@@ -258,6 +259,56 @@ void app_server_search(struct App *self) {
     EndDrawing();
 }
 
+int app_sync_state(const char *buffer, struct SnakeGame *game) {
+    int buf_advance;
+    const char *bufpos = buffer;
+    int matched;
+    if ((matched = sscanf(bufpos, "sync:\ntick=%hu\nworldsize=(%hu %hu)\nsnake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\n\
+               snake_pos=[%n", &game->tick, &game->world_size.x, &game->world_size.y, &game->snake.len,
+               &game->snake.prev_dir, &game->snake.dir, &buf_advance)) != 6) {
+        printf("stage 1 matched: %d\n", matched);
+        return 0;
+    }
+    bufpos += buf_advance;
+    while (game->snake.capacity < game->snake.len) {
+        game->snake.capacity += 64;
+        game->snake.pos = realloc(game->snake.pos, game->snake.capacity * sizeof(Vec2i16));
+    }
+    for (int i = 0; i < game->snake.len; i++) {
+        if (sscanf(bufpos, "(%hd %hd), %n", &game->snake.pos[i].x, &game->snake.pos[i].y, &buf_advance) != 2) {
+            return 0;
+        }
+        bufpos += buf_advance;
+    }
+    if (sscanf(bufpos, "]\napple_num=%u\napple_pos=[%n", &game->apple_num, &buf_advance) != 1) {
+        return 0;
+    }
+    bufpos += buf_advance;
+    if (game->apple_num > 16) {
+        return 0;
+    }
+    for (int i = 0; i < game->apple_num; i++) {
+        if (sscanf(bufpos, "(%hd %hd), %n", &game->apples[i].pos.x, &game->apples[i].pos.y, &buf_advance) != 2) {
+            return 0;
+        }
+        bufpos += buf_advance;
+    }
+    if (sscanf(bufpos, "]\napple_colors=[%n", &buf_advance) != 0) {
+        return 0;
+    }
+    bufpos += buf_advance;
+    for (int i = 0; i < game->apple_num; i++) {
+        if (sscanf(bufpos, "%hhu, %n", &game->apples[i].color, &buf_advance) != 1) {
+            return 0;
+        }
+        bufpos += buf_advance;
+    }
+    if (sscanf(bufpos, "]\n%n", &buf_advance) != 0) {
+        return 0;
+    }
+    return 1;
+}
+
 void app_connecting(struct App *self) {
     int half_width = GetScreenWidth() / 2, half_height = GetScreenHeight() / 2;
     BeginDrawing();
@@ -269,20 +320,30 @@ void app_connecting(struct App *self) {
     getsockname(self->connecting.udp_socket, (struct sockaddr *) &udp_addr, &len);
     int udp_port = ntohs(udp_addr.sin_port);
     char buffer[24];
-    sprintf(buffer, "udp_port=%hd\n", udp_port);
+    sprintf(buffer, "udp_port=%hu\n", udp_port);
     socks_tcp_send(self->connecting.tcp_socket, buffer, strlen(buffer) + 1);
     // TODO sync game
     int tcp_socket = self->connecting.tcp_socket, udp_socket = self->connecting.udp_socket;
+    socks_set_nonblocking(tcp_socket);
     struct sockaddr_in serv_addr = self->connecting.addr;
     self->state = AS_MULTIPLAYER;
     self->multiplayer = (struct AppMultiplayer) {
         .last_update_time = GetTime(),
         .snakegame = snakegame_new(),
-        .tcp_socket = tcp_socket,
+        .tcp_buffer = protocol_tcp_buffer_new(tcp_socket),
         .udp_socket = udp_socket,
         .serv_addr = serv_addr,
     };
-    snakegame_init(&self->multiplayer.snakegame, 3);
+    // snakegame_init(&self->multiplayer.snakegame, 0);
+    char *message;
+    while (1) {
+        if ((message = protocol_tcp_buffer_get_message(&self->multiplayer.tcp_buffer)) != NULL) {
+            app_sync_state(message, &self->multiplayer.snakegame);
+            break;
+        } else {
+            usleep(1000);
+        }
+    }
 }
 
 void app_draw_game(struct SnakeGame *game) {
@@ -407,7 +468,6 @@ int main() {
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event) == 1) {
                         switch (event.type) {
                             case SCET_APPLE_EATEN: {
-                                printf("apple eaten\n");
                                 struct SnakeGame *game = &app.multiplayer.snakegame;
                                 game->apples[event.apple_eaten.apple_id] = event.apple_eaten.new_apple;
                                 // TODO grow snakes
