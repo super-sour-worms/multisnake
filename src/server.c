@@ -30,11 +30,12 @@ double get_time() {
 }
 
 void server_accept_connection(struct Server *serv, struct Connection *conn) {
+    socks_set_nonblocking(conn->handle);
     serv->server_game.client_udp_addr = conn->addr;
     serv->server_game.client_tcp_buffer = protocol_tcp_buffer_new(conn->handle);
     char *message;
     if ((message = protocol_tcp_buffer_get_message(&serv->server_game.client_tcp_buffer)) != NULL) {
-        printf("message: \"%s\n\"", message);
+        printf("message: \"%s\"\n", message);
     } else {
         printf("empty message :(\n");
     }
@@ -112,7 +113,6 @@ int main() {
                     break;
                 }
                 default: {
-                    printf("invalid event v_v\n");
                     break;
                 }
             }

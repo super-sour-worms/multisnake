@@ -298,6 +298,7 @@ void protocol_tcp_buffer_realloc(struct TCPBuffer *buf, size_t size) {
         .read_pos = new_start,
         .write_pos = (char *) ((intptr_t) new_start + write_advance),
         .capacity = size,
+        .sock = buf->sock,
     };
 }
 
@@ -311,7 +312,7 @@ void protocol_tcp_buffer_write(struct TCPBuffer *buf, void *data, size_t data_le
 
 int protocol_tcp_buffer_recieve_data(struct TCPBuffer *buf) {
     char temp_buf[2048];
-    size_t bytes_read;
+    ssize_t bytes_read;
     while ((bytes_read = socks_tcp_recieve(buf->sock, temp_buf, sizeof(temp_buf))) > 0) {
         protocol_tcp_buffer_write(buf, temp_buf, bytes_read);
     }
@@ -327,8 +328,9 @@ char *protocol_tcp_buffer_get_message(struct TCPBuffer *buf) {
     protocol_tcp_buffer_recieve_data(buf);
     for (char *pos = buf->read_pos; pos < buf->write_pos; pos++) {
         if (*pos == '\0') {
+            char *old_read_pos = buf->read_pos;
             buf->read_pos += strlen(buf->read_pos) + 1;
-            return buf->read_pos;
+            return old_read_pos;
         }
     }
     return NULL;
