@@ -90,34 +90,43 @@ int main() {
             start_server_game(&server.server_game);
         }
         // TCP connections
-        char *message;
-        if ((message = protocol_tcp_buffer_get_message(&server.server_game.client_tcp_buffer)) != NULL) {
-            printf("message: \"%s\n\"", message);
+        if (server.server_game.is_game_going) {
+            char *message;
+            if ((message = protocol_tcp_buffer_get_message(&server.server_game.client_tcp_buffer)) != NULL) {
+                printf("message: \"%s\n\"", message);
+            }
         }
         // UDP
         struct CtSEvent event;
-        protocol_cts_recieve_event(server.udp_socket, &event);
-        switch (event.type) {
-            case CSET_SERVER_SEARCH: {
-                struct StCEvent resp_event = { .type = SCET_IDENTIFICATION };
-                strcpy(resp_event.identification.name, server.name);
-                protocol_stc_send_event(server.udp_socket, event.address, resp_event);
-                break;
-            }
-            case CSET_CHANGE_DIR: {
-                server.server_game.game.snake.dir = event.change_dir.dir;
-                // TODO tick history
-                break;
-            }
-            default: {
-                printf("invalid event v_v\n");
-                break;
+        if (protocol_cts_recieve_event(server.udp_socket, &event) == 1) {
+            switch (event.type) {
+                case CSET_SERVER_SEARCH: {
+                    struct StCEvent resp_event = { .type = SCET_IDENTIFICATION };
+                    strcpy(resp_event.identification.name, server.name);
+                    protocol_stc_send_event(server.udp_socket, event.address, resp_event);
+                    break;
+                }
+                case CSET_CHANGE_DIR: {
+                    server.server_game.game.snake.dir = event.change_dir.dir;
+                    // TODO tick history
+                    break;
+                }
+                default: {
+                    printf("invalid event v_v\n");
+                    break;
+                }
             }
         }
         // Update game state
         if (server.server_game.is_game_going && get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
             server_update_game(&server);
             server.server_game.update_time = get_time();
+        }
+        if (server.server_game.is_game_going) {
+            usleep(8 * 1000);
+        } else {
+            usleep(500 * 1000);
+            
         }
     }
     socks_udp_destroy(server.udp_socket);
