@@ -1,4 +1,6 @@
 #define SERVER_BACKLOG 16
+#define TARGET_SYNC_FREQUENCY 1.
+#define TARGET_SYNC_TIME 1 / TARGET_SYNC_FREQUENCY
 
 #include <bits/time.h>
 #include <time.h>
@@ -10,7 +12,7 @@
 struct ServerSideGame {
     struct SnakeGame game;
     int is_game_going;
-    double update_time;
+    double update_time, sync_time;
     struct TCPBuffer client_tcp_buffer;
     struct sockaddr_in client_udp_addr;
 };
@@ -62,7 +64,7 @@ void server_accept_connection(struct Server *serv, struct Connection *conn) {
 
 void start_server_game(struct ServerSideGame *server_game) {
     snakegame_init(&server_game->game, 3);
-    server_game->update_time = get_time();
+    server_game->sync_time = server_game->update_time = get_time();
     server_game->is_game_going = 1;
     server_send_gamestate(&server_game->game, server_game->client_tcp_buffer.sock);
 }
@@ -141,6 +143,10 @@ int main() {
         if (server.server_game.is_game_going && get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
             server_update_game(&server);
             server.server_game.update_time = get_time();
+        }
+        if (server.server_game.is_game_going && get_time() - server.server_game.sync_time >= TARGET_SYNC_TIME) {
+            server_send_gamestate(&server.server_game.game, server.server_game.client_tcp_buffer.sock);
+            server.server_game.sync_time = get_time();
         }
         if (server.server_game.is_game_going) {
             usleep(8 * 1000);

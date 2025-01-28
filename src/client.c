@@ -464,6 +464,11 @@ int main() {
                     game->tick += 1;
                     app.multiplayer.last_update_time = GetTime();
                 } else {
+                    char *message;
+                    if ((message = protocol_tcp_buffer_get_message(&app.multiplayer.tcp_buffer)) != NULL) {
+                        app_sync_state(message, &app.multiplayer.snakegame);
+                        app_draw_game(&app.multiplayer.snakegame);
+                    }
                     struct StCEvent event;
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event) == 1) {
                         switch (event.type) {
