@@ -158,7 +158,7 @@ int protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
         event->type = CSET_INVALID;
         return 0;
     }
-    if (protocol_cts_deserialize_packet(&packet, event) != 0) {
+    if (protocol_cts_deserialize_packet(&packet, event) != 1) {
         return 0;
     }
     return 1;

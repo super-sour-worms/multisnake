@@ -1,4 +1,3 @@
-#include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -95,7 +94,10 @@ int socks_tcp_server_new(const uint16_t port, const int backlog) {
 int socks_tcp_server_accept(int handle, struct Connection *conn) {
     socklen_t addr_size;
     int conn_handle = accept(handle, (struct sockaddr *)&conn->addr, &addr_size);
-    if (conn_handle < 0 && errno != EAGAIN) {
+    if (conn_handle < 0) {
+        if (errno == EAGAIN) {
+            return -1;
+        }
         perror("socks.c: socks_tcp_server_accept(): failed to establish connection");
         return 0;
     }
@@ -144,7 +146,6 @@ int socks_tcp_destroy(const int handle) {
 
 
 // UDP
-
 struct Packet {
     struct PacketData data;
     struct sockaddr_in addr;
