@@ -401,6 +401,8 @@ void protocol_history_predict_tick(struct History *hist) {
 
 struct SnakeGame protocol_history_predict_untill(const struct History *hist, uint16_t tick) {
     struct History hist_copy = *hist;
+    hist_copy.state.snake.pos = malloc(hist->state.snake.capacity * sizeof(Vec2i16));
+    memcpy(hist_copy.state.snake.pos, hist->state.snake.pos, hist->state.snake.capacity * sizeof(Vec2i16));
     while (hist_copy.state.tick < tick) {
         protocol_history_predict_tick(&hist_copy);
     }
