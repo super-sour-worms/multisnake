@@ -363,9 +363,31 @@ void protocol_history_destroy(struct History *hist) {
 }
 
 void protocol_history_realloc(struct History *hist, size_t new_capacity) {
+    struct StCEvent *new_array = malloc(new_capacity * sizeof(struct StCEvent));
+    size_t new_num = 0;
+    for (int i = 0; i < hist->event_num; i++) {
+        struct StCEvent *event = &hist->events[i];
+        switch (event->type) {
+            case SCET_DIR_CHANGED:
+                if (event->dir_changed.tick >= hist->state.tick) {
+                    new_array[new_num - 1] = *event;
+                    new_num += 1;
+                }
+                break;
+            case SCET_APPLE_EATEN:
+                if (event->apple_eaten.tick >= hist->state.tick) {
+                    new_array[new_num - 1] = *event;
+                    new_num += 1;
+                }
+                break;
+            default:
+                break;
+        }
+    }
+    free(hist->events);
+    hist->events = new_array;
+    hist->event_num = new_num;
     hist->event_capacity = new_capacity;
-    hist->events = realloc(hist->events, hist->event_capacity * sizeof(struct StCEvent));
-    // TODO drop unneeded events
 }
 
 void protocol_history_add_event(struct History *hist, struct StCEvent *event) {
