@@ -5,7 +5,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "socks.c"
-#include "../snake.c" // DEBUG
+// #include "../snake.c" // DEBUG
 
 
 // Serialization
