@@ -183,10 +183,12 @@ struct StCEvent {
         struct {
             enum Dir dir;
             uint8_t snake_id;
+            uint16_t tick;
         } dir_changed;
         struct {
             uint8_t snake_id;
             uint8_t apple_id;
+            uint16_t tick;
             struct Apple new_apple;
         } apple_eaten;
     };
@@ -210,6 +212,7 @@ int protocol_stc_serialize_packet(const struct StCEvent event, struct PacketData
             data->buf[2] = event.apple_eaten.snake_id;
             data->buf[3] = event.apple_eaten.apple_id;
             apple_serialize(&event.apple_eaten.new_apple, &data->buf[4]);
+            // TODO serialize tick
             data->buf_len = 9;
             break;
         default:
@@ -239,6 +242,7 @@ int protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent
             event->apple_eaten.snake_id = packet->data.buf[2];
             event->apple_eaten.apple_id = packet->data.buf[3];
             apple_deserialize(&packet->data.buf[4], &event->apple_eaten.new_apple);
+            // TODO deserialize tick
             break;
         default:
             event->type = SCET_INVALID;
@@ -334,4 +338,50 @@ char *protocol_tcp_buffer_get_message(struct TCPBuffer *buf) {
         }
     }
     return NULL;
+}
+
+
+struct History {
+    struct SnakeGame state;
+    struct StCEvent *events;
+    size_t event_num;
+    size_t event_capacity;
+};
+
+void protocol_history_realloc(struct History *hist, size_t new_capacity) {
+    hist->event_capacity = new_capacity;
+    hist->events = realloc(hist->events, hist->event_capacity * sizeof(struct StCEvent));
+    // TODO drop unneeded events
+}
+
+void protocol_history_predict_tick(struct History *hist) {
+    for (int i = 0; i < hist->event_num; i++) {
+        switch (hist->events[i].type) {
+            case SCET_DIR_CHANGED:
+                if (hist->state.tick == hist->events[i].dir_changed.tick) {
+                    hist->state.snake.dir = hist->events[i].dir_changed.dir;
+                }
+                break;
+            case SCET_APPLE_EATEN:
+                if (hist->state.tick == hist->events[i].apple_eaten.tick) {
+                    hist->state.snake.dir = hist->events[i].dir_changed.dir;
+                    hist->state.apples[hist->events[i].apple_eaten.apple_id] = hist->events[i].apple_eaten.new_apple;
+                    snake_make_longer(&hist->state.snake);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+    snake_move(&hist->state.snake);
+    hist->state.snake.prev_dir = hist->state.snake.dir;
+    hist->state.tick += 1;
+}
+
+struct SnakeGame protocol_history_predict_untill(const struct History *hist, uint16_t tick) {
+    struct History hist_copy = *hist;
+    while (hist_copy.state.tick < tick) {
+        protocol_history_predict_tick(&hist_copy);
+    }
+    return hist_copy.state;
 }
