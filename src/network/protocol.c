@@ -348,10 +348,32 @@ struct History {
     size_t event_capacity;
 };
 
+struct History protocol_history_new() {
+    return (struct History) {
+        .state = snakegame_new(),
+        .events = malloc(0),
+        .event_num = 0,
+        .event_capacity = 0,
+    };
+}
+
+void protocol_history_destroy(struct History *hist) {
+    snakegame_destroy(&hist->state);
+    free(hist->events);
+}
+
 void protocol_history_realloc(struct History *hist, size_t new_capacity) {
     hist->event_capacity = new_capacity;
     hist->events = realloc(hist->events, hist->event_capacity * sizeof(struct StCEvent));
     // TODO drop unneeded events
+}
+
+void protocol_history_add_event(struct History *hist, struct StCEvent *event) {
+    if (hist->event_num + 1 > hist->event_capacity) {
+        protocol_history_realloc(hist, hist->event_num + 16);
+    }
+    hist->events[hist->event_num] = *event;
+    hist->event_num += 1;
 }
 
 void protocol_history_predict_tick(struct History *hist) {
