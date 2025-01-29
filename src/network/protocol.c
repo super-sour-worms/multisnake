@@ -5,7 +5,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "socks.c"
-// #include "../snake.c" // DEBUG
+#include "../snake.c" // DEBUG
 
 
 // Serialization
@@ -381,12 +381,11 @@ void protocol_history_predict_tick(struct History *hist) {
         switch (hist->events[i].type) {
             case SCET_DIR_CHANGED:
                 if (hist->state.tick == hist->events[i].dir_changed.tick) {
-                    hist->state.snake.dir = hist->events[i].dir_changed.dir;
+                    snake_update_dir(&hist->state.snake, hist->events[i].dir_changed.dir);
                 }
                 break;
             case SCET_APPLE_EATEN:
                 if (hist->state.tick == hist->events[i].apple_eaten.tick) {
-                    hist->state.snake.dir = hist->events[i].dir_changed.dir;
                     hist->state.apples[hist->events[i].apple_eaten.apple_id] = hist->events[i].apple_eaten.new_apple;
                     snake_make_longer(&hist->state.snake);
                 }
