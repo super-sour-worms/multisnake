@@ -267,7 +267,6 @@ int app_sync_state(const char *buffer, struct SnakeGame *game) {
     if ((matched = sscanf(bufpos, "sync:\ntick=%hu\nworldsize=(%hu %hu)\nsnake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\n\
                snake_pos=[%n", &game->tick, &game->world_size.x, &game->world_size.y, &game->snake.len,
                &game->snake.prev_dir, &game->snake.dir, &buf_advance)) != 6) {
-        printf("stage 1 matched: %d\n", matched);
         return 0;
     }
     bufpos += buf_advance;
@@ -422,7 +421,7 @@ int main() {
                     struct SnakeGame *game = &app.singleplayer.snakegame;
                     snake_move(&game->snake);
                     for (int i = 0; i < game->apple_num; i++) {
-                        if (vec2u16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
+                        if (vec2i16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
                             apple_init(&game->apples[i], game);
                             snake_make_longer(&game->snake);
                         }
@@ -439,38 +438,28 @@ int main() {
                 }
                 break;
             case AS_MULTIPLAYER:
-                if (snake_update_dir(&app.multiplayer.history.state.snake, get_keyboard_dir())) {
-                    struct CtSEvent server_event = {
-                        .type = CSET_CHANGE_DIR,
-                        .change_dir.dir = app.multiplayer.history.state.snake.dir,
-                        .change_dir.tick = app.multiplayer.tick,
-                    };
-                    protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, server_event);
-                    struct StCEvent event = {
-                        .type = SCET_DIR_CHANGED,
-                        .dir_changed.dir = server_event.change_dir.dir,
-                        .dir_changed.tick = server_event.change_dir.tick,
-                        .dir_changed.snake_id = 0, // TODO multiple snakes
-                    };
-                    protocol_history_add_event(&app.multiplayer.history, &event);
+                {
+                    struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
+                                                                                      app.multiplayer.tick);
+                    if (snake_update_dir(&predicted_game.snake, get_keyboard_dir())) {
+                        struct CtSEvent server_event = {
+                            .type = CSET_CHANGE_DIR,
+                            .change_dir.dir = predicted_game.snake.dir,
+                            .change_dir.tick = app.multiplayer.tick,
+                        };
+                        protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, server_event);
+                        struct StCEvent event = {
+                            .type = SCET_DIR_CHANGED,
+                            .dir_changed.dir = server_event.change_dir.dir,
+                            .dir_changed.tick = server_event.change_dir.tick,
+                            .dir_changed.snake_id = 0, // TODO multiple snakes
+                        };
+                        protocol_history_add_event(&app.multiplayer.history, &event);
+                    }
+                    snakegame_destroy(&predicted_game);
                 }
                 if (GetTime() - app.multiplayer.last_update_time >= TARGET_UPDATE_TIME) {
                     struct SnakeGame *game = &app.multiplayer.history.state;
-                    for (int i = 0; i < game->apple_num; i++) {
-                        if (vec2u16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
-                            struct StCEvent event = {
-                                .type = SCET_APPLE_EATEN,
-                                .apple_eaten.snake_id = 0, // TODO multiple snakes
-                                .apple_eaten.apple_id = i,
-                                .apple_eaten.tick = app.multiplayer.tick,
-                                .apple_eaten.new_apple = {
-                                    .color = 0,
-                                    .pos = {-1, -1},
-                                }
-                            };
-                            protocol_history_add_event(&app.multiplayer.history, &event);
-                        }
-                    }
                     // TODO gameover
                     struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
                                                                                       app.multiplayer.tick);
@@ -482,23 +471,16 @@ int main() {
                     char *message;
                     while ((message = protocol_tcp_buffer_get_message(&app.multiplayer.tcp_buffer)) != NULL) {
                         app_sync_state(message, &app.multiplayer.history.state);
-                        app_draw_game(&app.multiplayer.history.state);
+                        struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
+                                                                                          app.multiplayer.tick);
+                        app_draw_game(&predicted_game);
+                        snakegame_destroy(&predicted_game);
                     }
                     struct StCEvent event;
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event) == 1) {
                         switch (event.type) {
                             case SCET_APPLE_EATEN:
-                                for (int i = 0; i < app.multiplayer.history.event_num; i++) {
-                                    struct StCEvent *hist_event = &app.multiplayer.history.events[i];
-                                    if (event.type == hist_event->type
-                                        && event.apple_eaten.tick == hist_event->apple_eaten.tick
-                                        && event.apple_eaten.apple_id == hist_event->apple_eaten.apple_id
-                                        && event.apple_eaten.snake_id == hist_event->apple_eaten.snake_id) {
-                                        printf("update apple\n");
-                                        hist_event->apple_eaten.new_apple = event.apple_eaten.new_apple;
-                                        break;
-                                    }
-                                }
+                                protocol_history_add_event(&app.multiplayer.history, &event);
                                 break;
                             default:
                                 printf("invalid event\n");

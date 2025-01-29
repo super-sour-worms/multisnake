@@ -417,6 +417,13 @@ void protocol_history_predict_tick(struct History *hist) {
         }
     }
     snake_move(&hist->state.snake);
+    for (int i = 0; i < hist->state.apple_num; i++) {
+        if (vec2i16_eq(&hist->state.snake.pos[0], &hist->state.apples[i].pos)) {
+            hist->state.apples[i].pos = (Vec2i16) {-1, -1};
+            hist->state.apples[i].color = 0;
+            snake_make_longer(&hist->state.snake);
+        }
+    }
     hist->state.snake.prev_dir = hist->state.snake.dir;
     hist->state.tick += 1;
 }
