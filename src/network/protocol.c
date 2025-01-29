@@ -370,13 +370,13 @@ void protocol_history_realloc(struct History *hist, size_t new_capacity) {
         switch (event->type) {
             case SCET_DIR_CHANGED:
                 if (event->dir_changed.tick >= hist->state.tick) {
-                    new_array[new_num - 1] = *event;
+                    new_array[new_num] = *event;
                     new_num += 1;
                 }
                 break;
             case SCET_APPLE_EATEN:
                 if (event->apple_eaten.tick >= hist->state.tick) {
-                    new_array[new_num - 1] = *event;
+                    new_array[new_num] = *event;
                     new_num += 1;
                 }
                 break;
