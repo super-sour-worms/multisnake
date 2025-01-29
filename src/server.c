@@ -89,8 +89,6 @@ void server_update_game(struct Server *server) {
     // TODO gameover
     game->snake.prev_dir = game->snake.dir;
     game->tick += 1;
-    printf("snakehead pos: %d %d --- apple 0 pos: %d %d\n", game->snake.pos[0].x, game->snake.pos[0].y,
-           game->apples[0].pos.x, game->apples[0].pos.y);
 }
 
 
