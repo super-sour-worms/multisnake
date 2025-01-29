@@ -22,7 +22,7 @@ enum Dir {
 // Vec2 int 16bit
 typedef struct { uint16_t x, y; } Vec2i16;
 
-int vec2u16_eq(Vec2i16 *a, Vec2i16 *b) {
+int vec2i16_eq(Vec2i16 *a, Vec2i16 *b) {
     return (a->x == b->x) && (a->y == b->y);
 }
 
@@ -128,7 +128,7 @@ void snake_make_longer(struct Snake *self) {
 
 int snake_is_eating_itself(const struct Snake *self) {
     for (int i = 1; i < self->len; i++) {
-        if (vec2u16_eq(&self->pos[0], &self->pos[i])) {
+        if (vec2i16_eq(&self->pos[0], &self->pos[i])) {
             return 1;
         }
     }
@@ -167,7 +167,7 @@ void apple_init(struct Apple *self, const struct SnakeGame *game) {
         self->pos = (Vec2i16) { rand() % game->world_size.x, rand() % game->world_size.y };
         is_colliding = 0;
         for (int i = 0; i < game->snake.len; i++) {
-            if (vec2u16_eq(&game->snake.pos[i], &self->pos)) {
+            if (vec2i16_eq(&game->snake.pos[i], &self->pos)) {
                 is_colliding = 1;
                 break;
             }
