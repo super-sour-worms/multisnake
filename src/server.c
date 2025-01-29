@@ -2,7 +2,6 @@
 #define TARGET_SYNC_FREQUENCY 1.
 #define TARGET_SYNC_TIME 1 / TARGET_SYNC_FREQUENCY
 
-#include <bits/time.h>
 #include <time.h>
 #include <sys/poll.h>
 #include "snake.c"
@@ -73,7 +72,7 @@ void server_update_game(struct Server *server) {
     struct SnakeGame *game = &server->server_game.game;
     snake_move(&game->snake);
     for (int i = 0; i < game->apple_num; i++) {
-        if (vec2u16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
+        if (vec2i16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
             apple_init(&game->apples[i], game);
             snake_make_longer(&game->snake);
             struct StCEvent event = {
