@@ -143,6 +143,9 @@ int main() {
         // Update game state
         if (server.server_game.is_game_going && get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
             server_update_game(&server);
+            if (server.server_game.game.tick % 5 == 0) {
+                printf("server tick: %d\n", server.server_game.game.tick);
+            }
             server.server_game.update_time = get_time();
         }
         if (server.server_game.is_game_going && get_time() - server.server_game.sync_time >= TARGET_SYNC_TIME) {

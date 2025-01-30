@@ -459,6 +459,9 @@ int main() {
                     snakegame_destroy(&predicted_game);
                 }
                 if (GetTime() - app.multiplayer.last_update_time >= TARGET_UPDATE_TIME) {
+                    if (app.multiplayer.tick % 5 == 0) {
+                        printf("client tick: %d\n", app.multiplayer.tick);
+                    }
                     struct SnakeGame *game = &app.multiplayer.history.state;
                     // TODO gameover
                     struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
