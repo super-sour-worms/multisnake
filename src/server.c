@@ -3,7 +3,6 @@
 #define TARGET_SYNC_TIME 1 / TARGET_SYNC_FREQUENCY
 
 #include <time.h>
-#include <sys/poll.h>
 #include "snake.c"
 #include "network/protocol.c"
 
@@ -55,9 +54,14 @@ void server_accept_connection(struct Server *serv, struct Connection *conn) {
     serv->server_game.client_udp_addr = conn->addr;
     serv->server_game.client_tcp_buffer = protocol_tcp_buffer_new(conn->handle);
     char *message;
-    if ((message = protocol_tcp_buffer_get_message(&serv->server_game.client_tcp_buffer)) != NULL) {
-        sscanf(message, "udp_port=%hu\n", &serv->server_game.client_udp_addr.sin_port);
-        serv->server_game.client_udp_addr.sin_port = htons(serv->server_game.client_udp_addr.sin_port);
+    for (int i = 0; i < 20; i++) {
+        if ((message = protocol_tcp_buffer_get_message(&serv->server_game.client_tcp_buffer)) != NULL) {
+            sscanf(message, "udp_port=%hu\n", &serv->server_game.client_udp_addr.sin_port);
+            serv->server_game.client_udp_addr.sin_port = htons(serv->server_game.client_udp_addr.sin_port);
+            break;
+        } else {
+            usleep(1 * 1000);
+        }
     }
 }
 
@@ -146,9 +150,9 @@ int main() {
             server.server_game.sync_time = get_time();
         }
         if (server.server_game.is_game_going) {
-            usleep(8 * 1000);
+            usleep(5 * 1000);
         } else {
-            usleep(500 * 1000);
+            usleep(100 * 1000);
         }
     }
     socks_udp_destroy(server.udp_socket);
