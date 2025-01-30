@@ -471,10 +471,6 @@ int main() {
                     char *message;
                     while ((message = protocol_tcp_buffer_get_message(&app.multiplayer.tcp_buffer)) != NULL) {
                         app_sync_state(message, &app.multiplayer.history.state);
-                        struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
-                                                                                          app.multiplayer.tick);
-                        app_draw_game(&predicted_game);
-                        snakegame_destroy(&predicted_game);
                     }
                     struct StCEvent event;
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event) == 1) {
