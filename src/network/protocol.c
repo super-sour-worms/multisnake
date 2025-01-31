@@ -1,11 +1,11 @@
-#define PROTOCOL_VERSION 255
+#define PROTOCOL_VERSION -1
 #define SERVER_PORT 7413
 
 
 #include <string.h>
 #include <stdint.h>
 #include "socks.c"
-// #include "../snake.c" // DEBUG
+#include "../snake.c" // DEBUG
 
 
 // Serialization
@@ -114,6 +114,7 @@ int protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketData
 }
 
 int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
+    fprintf(stderr, "  buf[0]=%d; buf[1]=%d;\n", packet->data.buf[0], packet->data.buf[1]);
     event->address = packet->addr;
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return 0;
@@ -159,6 +160,7 @@ int protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
         return 0;
     }
     if (protocol_cts_deserialize_packet(&packet, event) != 1) {
+        fprintf(stderr, "protocol.c: protocol_cts_recieve_event(): invalid packet\n");
         return 0;
     }
     return 1;
@@ -270,6 +272,7 @@ int protocol_stc_recieve_event(int sock, struct StCEvent *event) {
         return 0;
     }
     if (protocol_stc_deserialize_packet(&packet, event) != 1) {
+        fprintf(stderr, "protocol.c: protocol_stc_recieve_event(): invalid packet\n");
         return 0;
     }
     return 1;

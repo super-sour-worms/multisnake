@@ -96,6 +96,7 @@ void server_update_game(struct Server *server) {
 
 
 int main() {
+    socks_init();
     struct Server server = {
         .name = "the server of good",
         .tcp_socket = socks_tcp_server_new(SERVER_PORT, SERVER_BACKLOG),
@@ -160,4 +161,5 @@ int main() {
     }
     socks_udp_destroy(server.udp_socket);
     socks_tcp_destroy(server.tcp_socket);
+    socks_destroy();
 }

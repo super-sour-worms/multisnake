@@ -8,10 +8,16 @@ static const int SERVER_SEARCH_BROADCAST_UPDATE = 5;
 #include "network/protocol.c"
 #include <stdio.h>
 #include <time.h>
+#include <unistd.h>
 
-#include <raylib.h>
+#if PLATFORM == PLATFORM_UNIX
+    #include "../deps/raylib-5.5_linux_amd64/include/raylib.h"
+#else
+    #include "../deps/raylib-5.5_win64_mingw-w64/include/raylib.h"
+#endif
+
 #define RAYGUI_IMPLEMENTATION
-#include "../include/raygui.h"
+#include "../deps/raygui/raygui.h"
 
 
 // Input
@@ -386,6 +392,7 @@ void app_gameover(struct App *self) {
 
 
 int main() {
+    socks_init();
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "snake");
     SetTargetFPS(TARGET_FPS);
@@ -499,5 +506,6 @@ int main() {
 
     exit:
     CloseWindow();
+    socks_destroy();
     return 0;
 }
