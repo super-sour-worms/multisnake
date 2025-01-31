@@ -114,7 +114,6 @@ int protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketData
 }
 
 int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
-    fprintf(stderr, "  buf[0]=%d; buf[1]=%d;\n", packet->data.buf[0], packet->data.buf[1]);
     event->address = packet->addr;
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return 0;
