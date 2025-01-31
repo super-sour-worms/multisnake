@@ -26,7 +26,7 @@ int get_keyboard_dir(enum Dir *dir) {
     while ((key = GetKeyPressed()) != 0) {
         switch (key) {
             case KEY_RIGHT:
-                dir = D_RIGHT;
+                *dir = D_RIGHT;
                 return 1;
             case KEY_DOWN:
                 *dir = D_DOWN;
