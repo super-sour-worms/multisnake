@@ -20,7 +20,7 @@ enum Dir {
 
 
 // Vec2 int 16bit
-typedef struct { uint16_t x, y; } Vec2i16;
+typedef struct { int16_t x, y; } Vec2i16;
 
 int vec2i16_eq(Vec2i16 *a, Vec2i16 *b) {
     return (a->x == b->x) && (a->y == b->y);

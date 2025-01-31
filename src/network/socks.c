@@ -213,7 +213,7 @@ int socks_tcp_server_new(const uint16_t port, const int backlog) {
 }
 
 int socks_tcp_server_accept(int handle, struct Connection *conn) {
-    socklen_t addr_size;
+    socklen_t addr_size = sizeof(struct sockaddr_in);
     int conn_handle = accept(handle, (struct sockaddr *)&conn->addr, &addr_size);
     if (conn_handle < 0) {
         #if PLATFORM == PLATFORM_UNIX
@@ -233,7 +233,7 @@ int socks_tcp_server_accept(int handle, struct Connection *conn) {
     return 1;
 }
 
-int socks_tcp_client_new(const uint16_t port, const struct sockaddr_in address) {
+int socks_tcp_client_new(const struct sockaddr_in address) {
     int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     #if PLATFORM == PLATFORM_UNIX
         if (handle <= 0) {
@@ -260,8 +260,8 @@ int socks_tcp_client_new(const uint16_t port, const struct sockaddr_in address) 
 }
 
 ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
-    ssize_t sent_len = write(handle, data, data_len);
-    if (sent_len != data_len) {
+    ssize_t sent_len = send(handle, data, data_len, 0);
+    if (sent_len != (ssize_t) data_len) {
         #if PLATFORM == PLATFORM_UNIX
             perror("socks.c: socks_tcp_send(): failed to send data");
         #else
@@ -273,7 +273,7 @@ ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
 }
 
 ssize_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
-    size_t read_len = read(handle, data, buf_size);
+    ssize_t read_len = recv(handle, data, buf_size, 0);
     if (read_len == -1) {
         #if PLATFORM == PLATFORM_UNIX
             if (errno == EAGAIN) {
@@ -378,8 +378,8 @@ int socks_udp_allow_broadcast(const int handle) {
 }
 
 int socks_udp_send(const int handle, const struct Packet *packet) {
-    int sent_len = sendto(handle, packet->data.buf, packet->data.buf_len, 0, (struct sockaddr *) &packet->addr, sizeof(packet->addr));
-    if (sent_len != packet->data.buf_len) {
+    ssize_t sent_len = sendto(handle, packet->data.buf, packet->data.buf_len, 0, (struct sockaddr *) &packet->addr, sizeof(packet->addr));
+    if (sent_len != (ssize_t) packet->data.buf_len) {
         #if PLATFORM == PLATFORM_UNIX
             perror("socks.c: socks_udp_send(): failed to send packet");
         #else
@@ -395,7 +395,7 @@ int socks_udp_recieve(const int handle, struct Packet *packet) {
         socklen_t addr_len = sizeof(packet->addr);
         packet->data.buf_len = recvfrom(handle, &packet->data.buf, 256, 0, (struct sockaddr *) &packet->addr,
                                         &addr_len);
-        if (packet->data.buf_len == -1) {
+        if ((ssize_t) packet->data.buf_len == -1) {
             if (errno != EAGAIN) {
                 perror("socks.c: socks_udp_recieve(): failed to recieve packet");
             }

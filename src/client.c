@@ -21,26 +21,25 @@ static const int SERVER_SEARCH_BROADCAST_UPDATE = 5;
 
 
 // Input
-enum Dir get_keyboard_dir() {
+int get_keyboard_dir(enum Dir *dir) {
     int key;
-    enum Dir dir;
     while ((key = GetKeyPressed()) != 0) {
         switch (key) {
             case KEY_RIGHT:
                 dir = D_RIGHT;
-                break;
+                return 1;
             case KEY_DOWN:
-                dir = D_DOWN;
-                break;
+                *dir = D_DOWN;
+                return 1;
             case KEY_LEFT:
-                dir = D_LEFT;
-                break;
+                *dir = D_LEFT;
+                return 1;
             case KEY_UP:
-                dir = D_UP;
-                break;
+                *dir = D_UP;
+                return 1;
         }
     }
-    return dir;
+    return 0;
 }
 
 
@@ -244,7 +243,7 @@ void app_server_search(struct App *self) {
         } else {
             for (int i = 0; i < self->server_search.server_counter; i++) {
                 Rectangle button_bounds = {view.x + 4, view.y + self->server_search.scroll.y + (34 * i) + 4, view.width - 8, 32};
-                char ip_string[32];
+                char ip_string[24];
                 socks_address_get_ip4_str(self->server_search.servers[i].addr, ip_string);
                 char button_text[64];
                 sprintf(button_text, "%s (%s)", self->server_search.servers[i].name, ip_string);
@@ -254,7 +253,7 @@ void app_server_search(struct App *self) {
                     int udp_socket = self->server_search.udp_socket;
                     self->state = AS_CONNECTING;
                     self->connecting = (struct AppConnecting) {
-                        .tcp_socket = socks_tcp_client_new(0, address),
+                        .tcp_socket = socks_tcp_client_new(address),
                         .udp_socket = udp_socket,
                         .addr = address,
                     };
@@ -422,8 +421,11 @@ int main() {
             case AS_CONNECTING:
                 app_connecting(&app);
                 break;
-            case AS_SINGLEPLAYER:
-                snake_update_dir(&app.singleplayer.snakegame.snake, get_keyboard_dir());
+            case AS_SINGLEPLAYER: {
+                enum Dir keyboard_dir;
+                if (get_keyboard_dir(&keyboard_dir)) {
+                    snake_update_dir(&app.singleplayer.snakegame.snake, keyboard_dir);
+                }
                 if (GetTime() - app.singleplayer.last_update_time >= TARGET_UPDATE_TIME) {
                     struct SnakeGame *game = &app.singleplayer.snakegame;
                     snake_move(&game->snake);
@@ -444,32 +446,31 @@ int main() {
                     PollInputEvents();
                 }
                 break;
-            case AS_MULTIPLAYER:
-                {
-                    struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
-                                                                                      app.multiplayer.tick);
-                    if (snake_update_dir(&predicted_game.snake, get_keyboard_dir())) {
-                        struct CtSEvent server_event = {
-                            .type = CSET_CHANGE_DIR,
-                            .change_dir.dir = predicted_game.snake.dir,
-                            .change_dir.tick = app.multiplayer.tick,
-                        };
-                        protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, server_event);
-                        struct StCEvent event = {
-                            .type = SCET_DIR_CHANGED,
-                            .dir_changed.dir = server_event.change_dir.dir,
-                            .dir_changed.tick = server_event.change_dir.tick,
-                            .dir_changed.snake_id = 0, // TODO multiple snakes
-                        };
-                        protocol_history_add_event(&app.multiplayer.history, &event);
-                    }
-                    snakegame_destroy(&predicted_game);
+            }
+            case AS_MULTIPLAYER: {
+                enum Dir keyboard_dir;
+                struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
+                                                                                  app.multiplayer.tick);
+                if (get_keyboard_dir(&keyboard_dir) && snake_update_dir(&predicted_game.snake, keyboard_dir)) {
+                    struct CtSEvent server_event = {
+                        .type = CSET_CHANGE_DIR,
+                        .change_dir.dir = predicted_game.snake.dir,
+                        .change_dir.tick = app.multiplayer.tick,
+                    };
+                    protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, server_event);
+                    struct StCEvent event = {
+                        .type = SCET_DIR_CHANGED,
+                        .dir_changed.dir = server_event.change_dir.dir,
+                        .dir_changed.tick = server_event.change_dir.tick,
+                        .dir_changed.snake_id = 0, // TODO multiple snakes
+                    };
+                    protocol_history_add_event(&app.multiplayer.history, &event);
                 }
+                snakegame_destroy(&predicted_game);
                 if (GetTime() - app.multiplayer.last_update_time >= TARGET_UPDATE_TIME) {
                     if (app.multiplayer.tick % 5 == 0) {
                         printf("client tick: %d\n", app.multiplayer.tick);
                     }
-                    struct SnakeGame *game = &app.multiplayer.history.state;
                     // TODO gameover
                     struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
                                                                                       app.multiplayer.tick);
@@ -496,6 +497,7 @@ int main() {
                     PollInputEvents();
                 }
                 break;
+            }
             case AS_GAMEOVER:
                 app_gameover(&app);
                 break;

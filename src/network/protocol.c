@@ -5,11 +5,11 @@
 #include <string.h>
 #include <stdint.h>
 #include "socks.c"
-#include "../snake.c" // DEBUG
+// #include "../snake.c" // DEBUG
 
 
 // Serialization
-int dir_serialize(const enum Dir *src, uint8_t *dst) {
+int dir_serialize(const enum Dir *src, char *dst) {
     switch (*src) {
         case D_RIGHT:
             *dst = 0;
@@ -29,7 +29,7 @@ int dir_serialize(const enum Dir *src, uint8_t *dst) {
     return 1;
 }
 
-int dir_deserialize(const uint8_t *src, enum Dir *dst) {
+int dir_deserialize(const char *src, enum Dir *dst) {
     switch (*src) {
         case 0:
             *dst = D_RIGHT;
@@ -49,24 +49,24 @@ int dir_deserialize(const uint8_t *src, enum Dir *dst) {
     return 1;
 }
 
-void vec2i16_serialize(const Vec2i16 *src, uint8_t *dst) {
+void vec2i16_serialize(const Vec2i16 *src, char *dst) {
     *(uint16_t *) &dst[0] = htons(src->x);
     *(uint16_t *) &dst[2] = htons(src->y);
 }
 
-void vec2i16_deserialize(const uint8_t *src, Vec2i16 *dst) {
+void vec2i16_deserialize(const char *src, Vec2i16 *dst) {
     *dst = (Vec2i16) {
         .x = ntohs(*(uint16_t *) &src[0]),
         .y = ntohs(*(uint16_t *) &src[2]),
     };
 }
 
-void apple_serialize(const struct Apple *src, uint8_t *dst) {
+void apple_serialize(const struct Apple *src, char *dst) {
     vec2i16_serialize(&src->pos, &dst[0]);
     dst[4] = src->color;
 }
 
-void apple_deserialize(const uint8_t *src, struct Apple *dst) {
+void apple_deserialize(const char *src, struct Apple *dst) {
     vec2i16_deserialize(&src[0], &dst->pos);
     dst->color = src[4];
 }
@@ -368,7 +368,7 @@ void protocol_history_destroy(struct History *hist) {
 void protocol_history_realloc(struct History *hist, size_t new_capacity) {
     struct StCEvent *new_array = malloc(new_capacity * sizeof(struct StCEvent));
     size_t new_num = 0;
-    for (int i = 0; i < hist->event_num; i++) {
+    for (size_t i = 0; i < hist->event_num; i++) {
         struct StCEvent *event = &hist->events[i];
         switch (event->type) {
             case SCET_DIR_CHANGED:
@@ -402,7 +402,7 @@ void protocol_history_add_event(struct History *hist, struct StCEvent *event) {
 }
 
 void protocol_history_predict_tick(struct History *hist) {
-    for (int i = 0; i < hist->event_num; i++) {
+    for (size_t i = 0; i < hist->event_num; i++) {
         switch (hist->events[i].type) {
             case SCET_DIR_CHANGED:
                 if (hist->state.tick == hist->events[i].dir_changed.tick) {

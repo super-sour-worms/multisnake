@@ -2,14 +2,14 @@ client_sources = src/client.c src/snake.c src/network/socks.c src/network/protoc
 server_sources = src/server.c src/snake.c src/network/socks.c src/network/protocol.c
 
 debug_flags = -std=c99 -D_DEFAULT_SOURCE -O -g -Wall -Wextra
-release_flags = -std=c99 -D_DEFAULT_SOURCE -O2 -Wall
+release_flags = -std=c99 -D_DEFAULT_SOURCE -O2 -Wall 
 
 unix_compiler = gcc
 nt_compiler = x86_64-w64-mingw32-gcc
 
-nt_flags = -static -lws2_32
+nt_flags = -lws2_32 -static
 
-all: bin/client bin/server
+all: bin/client bin/server bin/client.exe bin/server.exe
 
 bin/:
 	mkdir -p bin

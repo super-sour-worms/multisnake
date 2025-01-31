@@ -85,7 +85,6 @@ void server_update_game(struct Server *server) {
                 .apple_eaten.apple_id = i,
                 .apple_eaten.new_apple = game->apples[i],
             };
-            char char_buf[32];
             protocol_stc_send_event(server->udp_socket, server->server_game.client_udp_addr, event);
         }
     }
