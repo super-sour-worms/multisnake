@@ -165,7 +165,7 @@ int main() {
         // UDP
         struct CtSEvent event;
         if (protocol_cts_recieve_event(server.udp_socket, &event) == 1) {
-            size_t id = match_udp_to_id(&server, &event.address);
+            ssize_t id = match_udp_to_id(&server, &event.address);
             switch (event.type) {
                 case CSET_SERVER_SEARCH: {
                     struct StCEvent resp_event = { .type = SCET_IDENTIFICATION };
@@ -173,8 +173,8 @@ int main() {
                     protocol_stc_send_event(server.udp_socket, event.address, resp_event);
                     break;
                 }
-                case CSET_CHANGE_DIR: {
-                    if (id > 0) {
+                case CSET_CHANGE_DIR:
+                    if (id >= 0) {
                         server.server_game.game.snakes[id].dir = event.change_dir.dir;
                         struct StCEvent resp_event = {
                             .type = SCET_DIR_CHANGED,
@@ -189,10 +189,12 @@ int main() {
                         }
                     }
                     break;
-                }
-                default: {
+                case CSET_INVALID:
                     break;
-                }
+                case CSET_READY:
+                    break;
+                default:
+                    break;
             }
         }
         // Update game state
