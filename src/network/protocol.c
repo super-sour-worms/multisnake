@@ -11,8 +11,8 @@
 
 
 // Serialization
-bool dir_serialize(const enum Dir *src, char *dst) {
-    switch (*src) {
+bool dir_serialize(const enum Dir src, char *dst) {
+    switch (src) {
         case D_RIGHT:
             *dst = 0;
             break;
@@ -115,6 +115,7 @@ bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketDat
 
 bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
     event->address = packet->addr;
+    event->type = CSET_INVALID;
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return false;
     }
@@ -124,17 +125,15 @@ bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEven
             break;
         case 0x10: // Change Direction
             if (packet->data.buf_len < 3) {
-                event->type = CSET_INVALID;
                 return false;
             }
-            event->type = CSET_CHANGE_DIR;
             if (!dir_deserialize(&packet->data.buf[2], &event->change_dir.dir)) {
                 event->type = CSET_INVALID;
                 return false;
             }
+            event->type = CSET_CHANGE_DIR;
             break;
         default: // Invalid
-            event->type = CSET_INVALID;
             return false;
     }
     return true;
@@ -205,15 +204,20 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             break;
         case SCET_DIR_CHANGED:
             data->buf[1] = 0x10;
-            // TODO Serialize
+            if (!dir_serialize(event.dir_changed.dir, &data->buf[2])) {
+                return false;
+            }
+            data->buf[3] = event.dir_changed.snake_id;
+            *(uint16_t *) &data->buf[4] = htons(event.dir_changed.tick);
+            data->buf_len = 6;
             break;
         case SCET_APPLE_EATEN:
             data->buf[1] = 0x11;
             data->buf[2] = event.apple_eaten.snake_id;
             data->buf[3] = event.apple_eaten.apple_id;
-            apple_serialize(&event.apple_eaten.new_apple, &data->buf[4]);
-            // TODO serialize tick
-            data->buf_len = 9;
+            *(uint16_t *) &data->buf[4] = htons(event.apple_eaten.tick);
+            apple_serialize(&event.apple_eaten.new_apple, &data->buf[6]);
+            data->buf_len = 11;
             break;
         default:
             return false;
@@ -223,29 +227,41 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
 
 bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent *event) {
     event->address = packet->addr;
+    event->type = SCET_INVALID;
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
         return false;
     }
-    // TODO Buf len checks
     switch (packet->data.buf[1]) {
         case 0x00: // Identification
-            event->type = SCET_IDENTIFICATION;
+            if (packet->data.buf_len < 34) {
+                return false;
+            }
             memcpy(event->identification.name, &packet->data.buf[2], 32);
             event->identification.name[31] = '\0';
+            event->type = SCET_IDENTIFICATION;
             break;
         case 0x10: // Dir Changed
+            if (packet->data.buf_len < 6) {
+                return false;
+            }
+            if (!dir_deserialize(&packet->data.buf[2], &event->dir_changed.dir)) {
+                return false;
+            }
+            event->dir_changed.snake_id = packet->data.buf[3];
+            event->dir_changed.tick = ntohs(*(uint16_t *) &packet->data.buf[4]);
             event->type = SCET_DIR_CHANGED;
-            // TODO Deserialize
             break;
         case 0x11: // Apple Eaten
-            event->type = SCET_APPLE_EATEN;
+            if (packet->data.buf_len < 11) {
+                return false;
+            }
             event->apple_eaten.snake_id = packet->data.buf[2];
             event->apple_eaten.apple_id = packet->data.buf[3];
-            apple_deserialize(&packet->data.buf[4], &event->apple_eaten.new_apple);
-            // TODO deserialize tick
+            event->apple_eaten.tick = ntohs(*(uint16_t *) &packet->data.buf[4]);
+            apple_deserialize(&packet->data.buf[6], &event->apple_eaten.new_apple);
+            event->type = SCET_APPLE_EATEN;
             break;
         default:
-            event->type = SCET_INVALID;
             return false;
     }
     return true;
