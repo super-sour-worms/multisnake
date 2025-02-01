@@ -449,7 +449,6 @@ int main() {
                     if (app.multiplayer.tick % 5 == 0) {
                         printf("client tick: %d\n", app.multiplayer.tick);
                     }
-                    // TODO gameover
                     struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
                                                                                       app.multiplayer.tick);
                     app_draw_game(&predicted_game);
@@ -462,15 +461,26 @@ int main() {
                         protocol_recieve_state(message, &app.multiplayer.history.state);
                     }
                     struct StCEvent event;
-                    while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event) == 1) {
+                    while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event)) {
                         switch (event.type) {
                             case SCET_APPLE_EATEN:
                                 protocol_history_add_event(&app.multiplayer.history, &event);
                                 break;
+                            case SCET_TICK_SYNC:
+                                app.multiplayer.tick = event.sync.tick; // TODO time since tick
+                                app.multiplayer.last_update_time = GetTime();
+                                break;
+                            case SCET_DIR_CHANGED:
+                                if (event.dir_changed.snake_id != app.multiplayer.self_id) {
+                                    protocol_history_add_event(&app.multiplayer.history, &event);
+                                }
+                                break;
+                            case SCET_DIED:
+                                break;
                             default:
                                 printf("invalid event\n");
                                 break;
-                        }
+                            }
                     }
                     PollInputEvents();
                 }

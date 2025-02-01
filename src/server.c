@@ -119,7 +119,17 @@ void server_update_game(struct Server *server) {
         }
         game->snakes[i].prev_dir = game->snakes[i].dir;
     }
-    // TODO gameover
+    for (size_t i = 0; i < server->client_num; i++) {
+        if (snake_is_eating_itself(&game->snakes[0]) || snake_is_eating_wall(&game->snakes[0], game->world_size)) {
+            struct StCEvent event = {
+                .type = SCET_DIED,
+                .died.snake_id = i,
+            };
+            for (size_t j = 0; j < server->client_num; j++) {
+                protocol_stc_send_event(server->udp_socket, server->clients[j].client_udp_addr, event);
+            }
+        }
+    }
     game->tick += 1;
 }
 

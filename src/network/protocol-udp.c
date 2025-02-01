@@ -1,4 +1,4 @@
-#define PROTOCOL_VERSION -1
+#define PROTOCOL_VERSION 127
 #define SERVER_PORT 7413
 
 
@@ -190,9 +190,10 @@ enum StCEventType {
     SCET_INVALID,        // 0x??
     SCET_IDENTIFICATION, // 0x00
     SCET_READY,          // 0x10
-    SCET_DIR_CHANGED,    // 0x20
-    SCET_APPLE_EATEN,    // 0x21
-    SCET_DIED,           // 0x22
+    SCET_TICK_SYNC,      // 0x20
+    SCET_DIR_CHANGED,    // 0x21
+    SCET_APPLE_EATEN,    // 0x22
+    SCET_DIED,           // 0x23
 };
 
 struct StCEvent {
@@ -206,6 +207,9 @@ struct StCEvent {
             bool ready;
             uint8_t id;
         } ready;
+        struct StCEventSync {
+            uint16_t tick;
+        } sync;
         struct StCEventDirChanged {
             enum Dir dir;
             uint8_t snake_id;
@@ -217,6 +221,9 @@ struct StCEvent {
             uint16_t tick;
             struct Apple new_apple;
         } apple_eaten;
+        struct StCEventDied {
+            uint8_t snake_id;
+        } died;
     };
 };
 
@@ -239,8 +246,13 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             data->buf[3] = event.ready.id;
             data->buf_len = 4;
             break;
-        case SCET_DIR_CHANGED: // 0x20
+        case SCET_TICK_SYNC: // 0x20
             data->buf[1] = 0x20;
+            *(uint16_t *) &data->buf[2] = htons(event.tick.tick);
+            data->buf_len = 4;
+            break;
+        case SCET_DIR_CHANGED: // 0x21
+            data->buf[1] = 0x21;
             if (!dir_serialize(event.dir_changed.dir, &data->buf[2])) {
                 return false;
             }
@@ -248,17 +260,17 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             *(uint16_t *) &data->buf[4] = htons(event.dir_changed.tick);
             data->buf_len = 6;
             break;
-        case SCET_APPLE_EATEN: // 0x21
-            data->buf[1] = 0x21;
+        case SCET_APPLE_EATEN: // 0x22
+            data->buf[1] = 0x22;
             data->buf[2] = event.apple_eaten.snake_id;
             data->buf[3] = event.apple_eaten.apple_id;
             *(uint16_t *) &data->buf[4] = htons(event.apple_eaten.tick);
             apple_serialize(&event.apple_eaten.new_apple, &data->buf[6]);
             data->buf_len = 11;
             break;
-        case SCET_DIED: // 0x22
-            data->buf[1] = 0x22;
-            data->buf[2] = event.apple_eaten.snake_id;
+        case SCET_DIED: // 0x23
+            data->buf[1] = 0x23;
+            data->buf[2] = event.died.snake_id;
             data->buf_len = 3;
             break;
         default:
@@ -293,7 +305,14 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             event->ready.id = packet->data.buf[3];
             event->type = SCET_READY;
             break;
-        case 0x20: // Dir Changed
+        case 0x20: // Tick Sync
+            if (packet->data.buf_len < 4) {
+                return false;
+            }
+            event->tick.tick = htons(*(uint16_t *) &packet->data.buf[2]);
+            event->type = SCET_TICK_SYNC;
+            break;
+        case 0x21: // Dir Changed
             if (packet->data.buf_len < 6) {
                 return false;
             }
@@ -304,7 +323,7 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             event->dir_changed.tick = ntohs(*(uint16_t *) &packet->data.buf[4]);
             event->type = SCET_DIR_CHANGED;
             break;
-        case 0x21: // Apple Eaten
+        case 0x22: // Apple Eaten
             if (packet->data.buf_len < 11) {
                 return false;
             }
@@ -314,11 +333,12 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             apple_deserialize(&packet->data.buf[6], &event->apple_eaten.new_apple);
             event->type = SCET_APPLE_EATEN;
             break;
-        case 0x22:
+        case 0x23: // Died
             if (packet->data.buf_len < 3) {
                 return false;
             }
-            event->apple_eaten.snake_id = packet->data.buf[2];
+            event->died.snake_id = packet->data.buf[2];
+            event->type = SCET_DIED;
             break;
         default:
             return false;
