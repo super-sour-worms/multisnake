@@ -241,13 +241,9 @@ void app_server_search(struct App *self) {
         if (self->server_search.server_counter == 0) {
             gui_draw_centred_text("LOOKING FOR SERVERS", width / 2, height / 2, 30, GRAY);
         } else {
+            Vector2 offset = {view.x + self->server_search.scroll.x + 4, view.y + self->server_search.scroll.y + 4};
             for (int i = 0; i < self->server_search.server_counter; i++) {
-                Rectangle button_bounds = {view.x + 4, view.y + self->server_search.scroll.y + (34 * i) + 4, view.width - 8, 32};
-                char ip_string[24];
-                socks_address_get_ip4_str(self->server_search.servers[i].addr, ip_string);
-                char button_text[64];
-                sprintf(button_text, "%s (%s)", self->server_search.servers[i].name, ip_string);
-                if (GuiButton(button_bounds, button_text)) {
+                if (GuiButton((Rectangle) {offset.x, offset.y + (34 * i), 128, 32}, "#131#connect")) {
                     free(self->server_search.servers);
                     struct sockaddr_in address = self->server_search.servers[i].addr;
                     int udp_socket = self->server_search.udp_socket;
@@ -260,6 +256,14 @@ void app_server_search(struct App *self) {
                     socks_udp_disallow_broadcast(self->connecting.udp_socket);
                     break;
                 }
+                GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_CENTER);
+                GuiLabel((Rectangle) {offset.x + 36, offset.y + (34 * i), view.width - 80, 32}, self->server_search.servers[i].name);
+                GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_RIGHT);
+                char ip_string[24];
+                socks_address_get_ip4_str(self->server_search.servers[i].addr, ip_string);
+                GuiLabel((Rectangle) {offset.x + 36, offset.y + (34 * i), view.width - 80, 32}, ip_string);
+                // DrawLine((view.width - offset.x) / 2 - 128, offset.y + 34 * (i + 1) + 4, (view.width - offset.x) / 2 + 128, offset.y + 34 * (i + 1) + 4, GetColor(GuiGetStyle(DEFAULT, LINE_COLOR)));
+                GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_LEFT);
             }
         }
     EndDrawing();
@@ -269,17 +273,26 @@ int app_sync_state(const char *buffer, struct SnakeGame *game) {
     // printf("---%s---\n", buffer);
     const char *bufpos = buffer;
     int buf_advance;
+    int buf_snake_num;
     if (sscanf(bufpos, "sync:\ntick=%hu\nworldsize=(%hu %hu)\nsnake_num=%u\nsnakes=[\n%n", &game->tick,
-               &game->world_size.x, &game->world_size.y, &game->snake_num, &buf_advance) != 4) {
+               &game->world_size.x, &game->world_size.y, &buf_snake_num, &buf_advance) != 4) {
         return 0;
     }
     bufpos += buf_advance;
+    if (buf_snake_num > game->snake_num) {
+        game->snakes = realloc(game->snakes, buf_snake_num * sizeof(struct Snake));
+    }
+    game->snake_num = buf_snake_num;
     for (int i = 0; i < game->snake_num; i++) {
         if (sscanf(bufpos, "snake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[%n", &game->snakes[i].len,
                &game->snakes[i].prev_dir, &game->snakes[i].dir, &buf_advance) != 3) {
             return 0;
         }
         bufpos += buf_advance;
+        while (game->snakes[i].len > game->snakes[i].capacity) {
+            game->snakes[i].capacity += 64;
+            game->snakes[i].pos = realloc(game->snakes[i].pos, game->snakes[i].capacity * sizeof(Vec2i16));
+        }
         for (int j = 0; j < game->snakes[i].len; j++) {
             if (sscanf(bufpos, "(%hd %hd), %n", &game->snakes[i].pos[j].x, &game->snakes[i].pos[j].y,
                        &buf_advance) != 2) {
