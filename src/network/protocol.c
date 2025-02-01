@@ -1,3 +1,4 @@
+#include <stddef.h>
 #define PROTOCOL_VERSION -1
 #define SERVER_PORT 7413
 
@@ -50,14 +51,14 @@ int dir_deserialize(const char *src, enum Dir *dst) {
 }
 
 void vec2i16_serialize(const Vec2i16 *src, char *dst) {
-    *(uint16_t *) &dst[0] = htons(src->x);
-    *(uint16_t *) &dst[2] = htons(src->y);
+    *(int16_t *) &dst[0] = htons(src->x);
+    *(int16_t *) &dst[2] = htons(src->y);
 }
 
 void vec2i16_deserialize(const char *src, Vec2i16 *dst) {
     *dst = (Vec2i16) {
-        .x = ntohs(*(uint16_t *) &src[0]),
-        .y = ntohs(*(uint16_t *) &src[2]),
+        .x = ntohs(*(int16_t *) &src[0]),
+        .y = ntohs(*(int16_t *) &src[2]),
     };
 }
 
@@ -295,7 +296,7 @@ void protocol_tcp_buffer_realloc(struct TCPBuffer *buf, size_t size) {
     void *new_start = malloc(size);
     memcpy(new_start, buf->read_pos, buf->write_pos - buf->read_pos);
     free(buf->start);
-    size_t write_advance = (intptr_t) buf->write_pos - (intptr_t) buf->read_pos;
+    ptrdiff_t write_advance = (intptr_t) buf->write_pos - (intptr_t) buf->read_pos;
     *buf = (struct TCPBuffer) {
         .start = new_start,
         .read_pos = new_start,
@@ -342,14 +343,14 @@ char *protocol_tcp_buffer_get_message(struct TCPBuffer *buf) {
 
 struct History {
     struct SnakeGame state;
+    size_t event_num, event_capacity;
     struct StCEvent *events;
-    size_t event_num;
-    size_t event_capacity;
 };
 
 struct History protocol_history_new() {
     return (struct History) {
-        .state = snakegame_new(1), // TODO replace magic with something(?)
+        .state.snakes = malloc(0),
+        .state.snake_num = 0,
         .events = malloc(0),
         .event_num = 0,
         .event_capacity = 0,
@@ -416,9 +417,9 @@ void protocol_history_predict_tick(struct History *hist) {
                 break;
         }
     }
-    for (int i = 0; i < hist->state.snake_num; i++) {
+    for (size_t i = 0; i < hist->state.snake_num; i++) {
         snake_move(&hist->state.snakes[i]);
-        for (int j = 0; j < hist->state.apple_num; j++) {
+        for (size_t j = 0; j < hist->state.apple_num; j++) {
             if (vec2i16_eq(&hist->state.snakes[i].pos[0], &hist->state.apples[j].pos)) {
                 hist->state.apples[j].pos = (Vec2i16) {-1, -1};
                 hist->state.apples[j].color = 0;
@@ -434,7 +435,7 @@ struct SnakeGame protocol_history_predict_untill(const struct History *hist, uin
     struct History hist_copy = *hist;
     hist_copy.state.snakes = malloc(hist->state.snake_num * sizeof(struct Snake));
     memcpy(hist_copy.state.snakes, hist->state.snakes, hist->state.snake_num * sizeof(struct Snake));
-    for (int i = 0; i < hist->state.snake_num; i++) {
+    for (size_t i = 0; i < hist->state.snake_num; i++) {
         hist_copy.state.snakes[i].pos = malloc(hist->state.snakes[i].capacity * sizeof(Vec2i16));
         memcpy(hist_copy.state.snakes[i].pos, hist->state.snakes[i].pos,
                hist->state.snakes[i].capacity * sizeof(Vec2i16));

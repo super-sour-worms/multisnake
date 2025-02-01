@@ -175,9 +175,8 @@ void app_mainmenu(struct App *self) {
                               half_width, (half_height - 45) * 2 / 3, 20, GRAY);
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 60, 180, 30}), "#131#singleplayer")) {
             self->state = AS_SINGLEPLAYER;
-            self->singleplayer.snakegame = snakegame_new(1); // TODO Replace magic
+            self->singleplayer.snakegame = snakegame_init(1, 3);
             self->singleplayer.last_update_time = GetTime();
-            snakegame_init(&self->singleplayer.snakegame, 3);
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height, 180, 30}), "#172#multiplayer")) {
             self->state = AS_SERVER_SEARCH;
@@ -262,7 +261,7 @@ void app_server_search(struct App *self) {
                 char ip_string[24];
                 socks_address_get_ip4_str(self->server_search.servers[i].addr, ip_string);
                 GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_RIGHT);
-                GuiLabel((Rectangle) {offset.x + 36, offset.y + (34 * i), view.width - 80, 32}, ip_string);
+                GuiLabel((Rectangle) {offset.x, offset.y + (34 * i), view.width - 4, 32}, ip_string);
                 GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_LEFT);
             }
         }
@@ -270,7 +269,6 @@ void app_server_search(struct App *self) {
 }
 
 int app_sync_state(const char *buffer, struct SnakeGame *game) {
-    // printf("---%s---\n", buffer);
     const char *bufpos = buffer;
     int buf_advance;
     int buf_snake_num;
@@ -394,12 +392,11 @@ void app_gameover(struct App *self) {
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 30, 180, 30}), "#211#restart")
             || IsKeyPressed(KEY_ENTER)) {
-            self->singleplayer.last_update_time = GetTime();
-            snakegame_init(&self->singleplayer.snakegame, 3);
             self->state = AS_SINGLEPLAYER;
+            self->singleplayer.last_update_time = GetTime();
+            self->singleplayer.snakegame = snakegame_init(1, 3);
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 30, 180, 30}), "#100#mainmenu")) {
-            snakegame_destroy(&self->singleplayer.snakegame);
             self->state = AS_MAIN_MENU;
         }
     EndDrawing();
@@ -452,6 +449,7 @@ int main() {
                         }
                     }
                     if (snake_is_eating_itself(&game->snakes[0]) || snake_is_eating_wall(&game->snakes[0], game->world_size)) {
+                        snakegame_destroy(&app.singleplayer.snakegame);
                         app.state = AS_GAMEOVER;
                     }
                     game->snakes[0].prev_dir = game->snakes[0].dir;
