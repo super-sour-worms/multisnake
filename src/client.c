@@ -257,12 +257,12 @@ void app_server_search(struct App *self) {
                     break;
                 }
                 GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_CENTER);
-                GuiLabel((Rectangle) {offset.x + 36, offset.y + (34 * i), view.width - 80, 32}, self->server_search.servers[i].name);
-                GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_RIGHT);
+                GuiLabel((Rectangle) {offset.x + 36, offset.y + (34 * i), view.width - 80, 32},
+                         self->server_search.servers[i].name);
                 char ip_string[24];
                 socks_address_get_ip4_str(self->server_search.servers[i].addr, ip_string);
+                GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_RIGHT);
                 GuiLabel((Rectangle) {offset.x + 36, offset.y + (34 * i), view.width - 80, 32}, ip_string);
-                // DrawLine((view.width - offset.x) / 2 - 128, offset.y + 34 * (i + 1) + 4, (view.width - offset.x) / 2 + 128, offset.y + 34 * (i + 1) + 4, GetColor(GuiGetStyle(DEFAULT, LINE_COLOR)));
                 GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_LEFT);
             }
         }
