@@ -248,7 +248,7 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             break;
         case SCET_TICK_SYNC: // 0x20
             data->buf[1] = 0x20;
-            *(uint16_t *) &data->buf[2] = htons(event.tick.tick);
+            *(uint16_t *) &data->buf[2] = htons(event.sync.tick);
             data->buf_len = 4;
             break;
         case SCET_DIR_CHANGED: // 0x21
@@ -309,7 +309,7 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             if (packet->data.buf_len < 4) {
                 return false;
             }
-            event->tick.tick = htons(*(uint16_t *) &packet->data.buf[2]);
+            event->sync.tick = htons(*(uint16_t *) &packet->data.buf[2]);
             event->type = SCET_TICK_SYNC;
             break;
         case 0x21: // Dir Changed
