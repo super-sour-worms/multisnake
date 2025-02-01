@@ -463,9 +463,6 @@ int main() {
                     struct StCEvent event;
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event)) {
                         switch (event.type) {
-                            case SCET_APPLE_EATEN:
-                                protocol_history_add_event(&app.multiplayer.history, &event);
-                                break;
                             case SCET_TICK_SYNC:
                                 app.multiplayer.tick = event.sync.tick; // TODO time since tick
                                 app.multiplayer.last_update_time = GetTime();
@@ -475,7 +472,11 @@ int main() {
                                     protocol_history_add_event(&app.multiplayer.history, &event);
                                 }
                                 break;
+                            case SCET_APPLE_EATEN:
+                                protocol_history_add_event(&app.multiplayer.history, &event);
+                                break;
                             case SCET_DIED:
+                                printf("died\n");
                                 break;
                             default:
                                 printf("invalid event\n");

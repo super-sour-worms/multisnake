@@ -1,5 +1,6 @@
 #define SERVER_BACKLOG 16
 #define TARGET_SYNC_FREQUENCY 4.
+#define TARGET_TICK_SYNC_TIME 15
 #define TARGET_SYNC_TIME 1 / TARGET_SYNC_FREQUENCY
 
 #include <time.h>
@@ -16,7 +17,7 @@ struct Client {
 
 struct ServerSideGame {
     struct SnakeGame game;
-    double update_time, sync_time;
+    double update_time, sync_time, tick_sync_time;
     bool is_game_going;
 };
 
@@ -92,6 +93,7 @@ bool server_disconnect(struct Server *server, size_t id) {
 void server_start_game(struct Server *server) {
     server->server_game.game = snakegame_init(server->client_num, 3);
     server->server_game.sync_time = server->server_game.update_time = get_time();
+    server->server_game.tick_sync_time = 0;
     server->server_game.is_game_going = true;
     for (size_t i = 0; i < server->client_num; i++) {
         protocol_send_state(&server->server_game.game, server->clients[i].client_tcp_buffer.sock);
@@ -183,8 +185,11 @@ int main() {
                     protocol_stc_send_event(server.udp_socket, event.address, resp_event);
                     break;
                 }
+                case CSET_READY:
+                    printf("event: ready\n");
+                    break;
                 case CSET_CHANGE_DIR:
-                    if (id >= 0) {
+                    if (0 <= id && id < (ssize_t) server.client_num) {
                         server.server_game.game.snakes[id].dir = event.change_dir.dir;
                         struct StCEvent resp_event = {
                             .type = SCET_DIR_CHANGED,
@@ -199,11 +204,8 @@ int main() {
                         }
                     }
                     break;
-                case CSET_INVALID:
-                    break;
-                case CSET_READY:
-                    break;
                 default:
+                    printf("invalid event\n");
                     break;
             }
         }
@@ -212,6 +214,15 @@ int main() {
             server_update_game(&server);
             if (server.server_game.game.tick % 5 == 0) {
                 printf("server tick: %d\n", server.server_game.game.tick);
+            }
+            if (get_time() - server.server_game.tick_sync_time >= TARGET_TICK_SYNC_TIME) {
+                struct StCEvent event = {
+                    .type = SCET_TICK_SYNC,
+                    .sync.tick = server.server_game.game.tick,
+                };
+                for (size_t i = 0; i < server.client_num; i++) {
+                    protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, event);
+                }
             }
             server.server_game.update_time = get_time();
         }
