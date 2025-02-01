@@ -150,9 +150,9 @@ struct Apple {
 
 // Snake Game [def]
 struct SnakeGame {
+    size_t snake_num, apple_num;
     struct Snake *snakes;
     struct Apple apples[16];
-    size_t snake_num, apple_num;
     Vec2i16 world_size;
     uint16_t tick;
 };
@@ -175,13 +175,15 @@ void apple_init(struct Apple *self, const struct SnakeGame *game) {
 
 // Snake Game [impl]
 struct SnakeGame snakegame_init(size_t snake_num, size_t apple_num) {
-    struct SnakeGame game;
-    game.world_size = (Vec2i16) {24, 24};
-    game.snakes = malloc(snake_num * sizeof(struct Snake));
+    struct SnakeGame game = {
+        .snake_num = snake_num,
+        .apple_num = apple_num,
+        .snakes = malloc(snake_num * sizeof(struct Snake)),
+        .world_size = (Vec2i16) {24, 24},
+    };
     for (size_t i = 0; i < snake_num; i++) {
         game.snakes[i] = snake_new();
     }
-
     for (size_t i = 0; i < game.snake_num; i++) {
         game.snakes[i].prev_dir = game.snakes[i].dir = D_UP;
         game.snakes[i].len = 3;
@@ -189,8 +191,6 @@ struct SnakeGame snakegame_init(size_t snake_num, size_t apple_num) {
         game.snakes[i].pos[0].y = game.world_size.y / 2;
         snake_stretch(&game.snakes[i]);
     }
-
-    game.apple_num = apple_num;
     for (size_t i = 0; i < apple_num; i++) {
         apple_init(&game.apples[i], &game);
     }
