@@ -9,6 +9,7 @@
 
 #include <unistd.h>
 #include <stdio.h>
+#include <stdbool.h>
 #if PLATFORM == PLATFORM_UNIX
     #include <arpa/inet.h>
     #include <fcntl.h>
@@ -75,15 +76,12 @@
 #endif
 
 
-int socks_init() {
+bool socks_init() {
     #if PLATFORM == PLATFORM_UNIX
-        return 1;
+        return true;
     #else
         WSADATA wsa_data;
-        if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != NO_ERROR) {
-            return 0;
-        }
-        return 1;
+        return WSAStartup(MAKEWORD(2, 2), &wsa_data) == NO_ERROR;
     #endif
 }
 
@@ -110,13 +108,13 @@ uint32_t socks_address_get_ip4_int(const struct sockaddr_in addr) {
     return ntohl(addr.sin_addr.s_addr);
 }
 
-int socks_address_get_ip4_str(const struct sockaddr_in addr, char *dest) {
+bool socks_address_get_ip4_str(const struct sockaddr_in addr, char *dest) {
     if (addr.sin_family != AF_INET) {
         fprintf(stderr, "socks.c: socks_address_get_ip4_str(): address is not IPv4\n");
-        return 0;
+        return false;
     }
     inet_ntop(AF_INET, &addr.sin_addr, dest, sizeof(addr));
-    return 1;
+    return true;
 }
 
 uint16_t socks_address_get_port(const struct sockaddr_in addr) {
@@ -125,37 +123,37 @@ uint16_t socks_address_get_port(const struct sockaddr_in addr) {
 
 
 // TCP/UDP
-int socks_set_blocking(const int handle) {
+bool socks_set_blocking(const int handle) {
     #if PLATFORM == PLATFORM_UNIX
         if (fcntl(handle, F_SETFL, O_NONBLOCK, 0) == -1) {
             perror("socks.c: socks_set_blocking()");
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #else
         DWORD val = 0;
         if (ioctlsocket(handle, FIONBIO, &val) == SOCKET_ERROR) {
             winsock_perror("socks.c: socks_set_blocking()");
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #endif
 }
 
-int socks_set_nonblocking(const int handle) {
+bool socks_set_nonblocking(const int handle) {
     #if PLATFORM == PLATFORM_UNIX
         if (fcntl(handle, F_SETFL, O_NONBLOCK, 1) == -1) {
             perror("socks.c: socks_set_nonblocking()");
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #else
         DWORD val = 1;
         if (ioctlsocket(handle, FIONBIO, &val) == SOCKET_ERROR) {
             winsock_perror("socks.c: socks_set_nonblocking()");
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #endif
 }
 
@@ -171,17 +169,19 @@ struct PacketData {
     size_t buf_len;
 };
 
+bool socks_tcp_destroy(int);
+
 int socks_tcp_server_new(const uint16_t port, const int backlog) {
     int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     #if PLATFORM == PLATFORM_UNIX
-        if (handle <= 0) {
+        if (handle < 0) {
             perror("socks.c: socks_tcp_server_new(): failed to create socket");
-            return 0;
+            return -1;
         }
     #else
         if (handle == INVALID_SOCKET) {
             winsock_perror("socks.c: socks_tcp_server_new(): failed to create socket");
-            return 0;
+            return -1;
         }
     #endif
     struct sockaddr_in address = {
@@ -195,9 +195,8 @@ int socks_tcp_server_new(const uint16_t port, const int backlog) {
         #else
             winsock_perror("socks.c: socks_tcp_server_new(): failed to bind socket");
         #endif
-        int socks_tcp_destroy(int);
         socks_tcp_destroy(handle);
-        return 0;
+        return -1;
     }
     if (listen(handle, backlog) < 0) {
         #if PLATFORM == PLATFORM_UNIX
@@ -205,32 +204,28 @@ int socks_tcp_server_new(const uint16_t port, const int backlog) {
         #else
             winsock_perror("socks.c: socks_tcp_server_new(): failed to make socket passive");
         #endif
-        int socks_tcp_destroy(int);
         socks_tcp_destroy(handle);
-        return 0;
+        return -1;
     }
     return handle;
 }
 
-int socks_tcp_server_accept(int handle, struct Connection *conn) {
+int socks_tcp_server_accept(int handle, struct sockaddr_in *addr) {
     socklen_t addr_size = sizeof(struct sockaddr_in);
-    int conn_handle = accept(handle, (struct sockaddr *)&conn->addr, &addr_size);
+    int conn_handle = accept(handle, (struct sockaddr *)addr, &addr_size);
     if (conn_handle < 0) {
         #if PLATFORM == PLATFORM_UNIX
-            if (errno == EAGAIN) {
-                return -1;
+            if (errno != EAGAIN) {
+                perror("socks.c: socks_tcp_server_accept(): failed to establish connection");
             }
-            perror("socks.c: socks_tcp_server_accept(): failed to establish connection");
         #else
-            if (WSAGetLastError() == WSAEWOULDBLOCK) {
-                return -1;
+            if (WSAGetLastError() != WSAEWOULDBLOCK) {
+                winsock_perror("socks.c: socks_tcp_server_accept(): failed to establish connection");
             }
-            winsock_perror("socks.c: socks_tcp_server_accept(): failed to establish connection");
         #endif
-        return 0;
+        return -1;
     }
-    conn->handle = conn_handle;
-    return 1;
+    return conn_handle;
 }
 
 int socks_tcp_client_new(const struct sockaddr_in address) {
@@ -238,12 +233,12 @@ int socks_tcp_client_new(const struct sockaddr_in address) {
     #if PLATFORM == PLATFORM_UNIX
         if (handle <= 0) {
             perror("socks.c: socks_tcp_client_new(): failed to create socket");
-            return 0;
+            return -1;
         }
     #else
         if (handle == INVALID_SOCKET) {
             winsock_perror("socks.c: socks_tcp_client_new(): failed to create socket");
-            return 0;
+            return -1;
         }
     #endif
     if (connect(handle, (const struct sockaddr*) &address, sizeof(address)) < 0) {
@@ -252,9 +247,8 @@ int socks_tcp_client_new(const struct sockaddr_in address) {
         #else
             winsock_perror("socks.c: socks_tcp_client_new(): failed to connect");
         #endif
-        int socks_tcp_destroy(int);
         socks_tcp_destroy(handle);
-        return 0;
+        return -1;
     }
     return handle;
 }
@@ -264,8 +258,14 @@ ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
     if (sent_len != (ssize_t) data_len) {
         #if PLATFORM == PLATFORM_UNIX
             perror("socks.c: socks_tcp_send(): failed to send data");
+            if (errno == ECONNRESET) {
+                return -1;
+            }
         #else
             winsock_perror("socks.c: socks_tcp_send(): failed to send data");
+            if (WSAGetLastError() == WSAECONNRESET) {
+                return -1;
+            }
         #endif
         return 0;
     }
@@ -278,28 +278,41 @@ ssize_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
         #if PLATFORM == PLATFORM_UNIX
             if (errno == EAGAIN) {
                 return 0;
+            } else if (errno == ECONNRESET) {
+                perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
+                return -2;
+            } else {
+                perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
+                return -1;
             }
-            perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
         #else
             if (WSAGetLastError() == WSAEWOULDBLOCK) {
                 return 0;
+            } else if (WSAGetLastError() == WSAECONNRESET) {
+                winsock_perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
+                return -2;
+            } else {
+                winsock_perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
+                return -1;
             }
-            winsock_perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
         #endif
     }
     return read_len;
 }
 
-int socks_tcp_destroy(const int handle) {
-    if (close(handle) == -1) {
-        #if PLATFORM == PLATFORM_UNIX
+bool socks_tcp_destroy(const int handle) {
+    #if PLATFORM == PLATFORM_UNIX
+        if (close(handle) == -1) {
             perror("socks.c: socks_tcp_destroy(): failed to close");
-        #else
+            return false;
+        }
+    #else
+        if (closesocket(handle) == -1) {
             winsock_perror("socks.c: socks_tcp_destroy(): failed to close");
-        #endif
-        return 0;
-    }
-    return 1;
+            return false;
+        }
+    #endif
+    return true;
 }
 
 
@@ -309,17 +322,19 @@ struct Packet {
     struct sockaddr_in addr;
 };
 
+bool socks_udp_destroy(int);
+
 int socks_udp_new(const uint16_t port) {
     int handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     #if PLATFORM == PLATFORM_UNIX
-        if (handle <= 0) {
+        if (handle < 0) {
             perror("socks.c: socks_udp_new(): failed to create socket");
-            return 0;
+            return -1;
         }
     #else
         if (handle == INVALID_SOCKET) {
             winsock_perror("socks.c: socks_udp_new(): failed to create socket");
-            return 0;
+            return -1;
         }
     #endif
 
@@ -334,50 +349,49 @@ int socks_udp_new(const uint16_t port) {
         #else
             winsock_perror("socks.c: socks_udp_new(): failed to bind socket");
         #endif
-        int socks_udp_destroy(int);
         socks_udp_destroy(handle);
-        return 0;
+        return -1;
     }
     return handle;
 }
 
-int socks_udp_disallow_broadcast(const int handle) {
+bool socks_udp_disallow_broadcast(const int handle) {
     #if PLATFORM == PLATFORM_UNIX
-        int broadcast = 0;
+        int broadcast = false; // TODO try to make broadcast bool
         if (setsockopt(handle, SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast)) != 0) {
             perror("socks.c: socks_udp_allow_broadcast()");
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #else
         DWORD broadcast = 0;
         if (setsockopt(handle, SOL_SOCKET, SO_BROADCAST, (char *) &broadcast, sizeof(broadcast)) != 0) {
             winsock_perror("socks.c: socks_udp_allow_broadcast()");
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #endif
 }
 
-int socks_udp_allow_broadcast(const int handle) {
+bool socks_udp_allow_broadcast(const int handle) {
     #if PLATFORM == PLATFORM_UNIX
-        int broadcast = 1;
+        int broadcast = true;
         if (setsockopt(handle, SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast)) != 0) {
             perror("socks.c: socks_udp_allow_broadcast()");
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #else
         DWORD broadcast = 1;
         if (setsockopt(handle, SOL_SOCKET, SO_BROADCAST, (char *) &broadcast, sizeof(broadcast)) != 0) {
             winsock_perror("socks.c: socks_udp_allow_broadcast()");
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #endif
 }
 
-int socks_udp_send(const int handle, const struct Packet *packet) {
+bool socks_udp_send(const int handle, const struct Packet *packet) {
     ssize_t sent_len = sendto(handle, packet->data.buf, packet->data.buf_len, 0, (struct sockaddr *) &packet->addr, sizeof(packet->addr));
     if (sent_len != (ssize_t) packet->data.buf_len) {
         #if PLATFORM == PLATFORM_UNIX
@@ -385,12 +399,12 @@ int socks_udp_send(const int handle, const struct Packet *packet) {
         #else
             winsock_perror("socks.c: socks_udp_send(): failed to send packet");
         #endif
-        return 0;
+        return false;
     }
-    return 1;
+    return true;
 }
 
-int socks_udp_recieve(const int handle, struct Packet *packet) {
+bool socks_udp_recieve(const int handle, struct Packet *packet) {
     #if PLATFORM == PLATFORM_UNIX
         socklen_t addr_len = sizeof(packet->addr);
         packet->data.buf_len = recvfrom(handle, &packet->data.buf, 256, 0, (struct sockaddr *) &packet->addr,
@@ -399,9 +413,9 @@ int socks_udp_recieve(const int handle, struct Packet *packet) {
             if (errno != EAGAIN) {
                 perror("socks.c: socks_udp_recieve(): failed to recieve packet");
             }
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #else
         socklen_t addr_len = sizeof(packet->addr);
         packet->data.buf_len = recvfrom(handle, (char *) &packet->data.buf, 256, 0, (struct sockaddr *) &packet->addr,
@@ -410,20 +424,20 @@ int socks_udp_recieve(const int handle, struct Packet *packet) {
             if (WSAGetLastError() != WSAEWOULDBLOCK) {
                 winsock_perror("socks.c: socks_udp_recieve(): failed to recieve packet");
             }
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     #endif
 }
 
-int socks_udp_destroy(const int handle) {
+bool socks_udp_destroy(const int handle) {
     if (close(handle) == -1) {
         #if PLATFORM == PLATFORM_UNIX
             perror("socks.c: socks_udp_destroy(): failed to close");
         #else
             winsock_perror("socks.c: socks_udp_destroy(): failed to close");
         #endif
-        return 0;
+        return false;
     }
-    return 1;
+    return true;
 }

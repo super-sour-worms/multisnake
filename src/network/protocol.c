@@ -309,6 +309,11 @@ struct TCPBuffer protocol_tcp_buffer_new(int sock) {
     return buf;
 }
 
+void protocol_tcp_buffer_destroy(struct TCPBuffer *buf) {
+    free(buf->start);
+    socks_tcp_destroy(buf->sock);
+}
+
 void protocol_tcp_buffer_realloc(struct TCPBuffer *buf, size_t size) {
     void *new_start = malloc(size);
     memcpy(new_start, buf->read_pos, buf->write_pos - buf->read_pos);

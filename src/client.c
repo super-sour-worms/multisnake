@@ -179,7 +179,6 @@ void app_mainmenu(struct App *self) {
             self->singleplayer.last_update_time = GetTime();
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height, 180, 30}), "#172#multiplayer")) {
-            self->state = AS_SERVER_SEARCH;
             self->server_search = (struct AppServerSearch) {
                 .scroll = {0, 0},
                 .udp_socket = socks_udp_new(0),
@@ -187,8 +186,13 @@ void app_mainmenu(struct App *self) {
                 .server_counter = 0,
                 .last_broadcast = 0,
             };
-            socks_set_nonblocking(self->server_search.udp_socket);
-            socks_udp_allow_broadcast(self->server_search.udp_socket);
+            if (self->server_search.udp_socket >= 0) {
+                socks_set_nonblocking(self->server_search.udp_socket);
+                socks_udp_allow_broadcast(self->server_search.udp_socket);
+                self->state = AS_SERVER_SEARCH;
+            } else {
+                fprintf(stderr, "failed to create udp socket\n");
+            }
         }
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 60, 80, 30}), "#159#exit")) {
             self->state = AS_EXIT;
@@ -329,13 +333,25 @@ void app_connecting(struct App *self) {
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         gui_draw_centred_text("connecting...", half_width, half_height, 40, GRAY);
     EndDrawing();
+
     struct sockaddr_in udp_addr;
     socklen_t len;
     getsockname(self->connecting.udp_socket, (struct sockaddr *) &udp_addr, &len);
     int udp_port = ntohs(udp_addr.sin_port);
     char buffer[24];
     sprintf(buffer, "udp_port=%hu\n", udp_port);
-    socks_tcp_send(self->connecting.tcp_socket, buffer, strlen(buffer) + 1);
+    if (socks_tcp_send(self->connecting.tcp_socket, buffer, strlen(buffer) + 1) != 1) {
+        socks_udp_destroy(self->connecting.tcp_socket);
+        self->state = AS_SERVER_SEARCH;
+        self->server_search = (struct AppServerSearch) {
+            .udp_socket = self->connecting.udp_socket,
+            .server_counter = 0,
+            .servers = malloc(0),
+            .last_broadcast = 0,
+            .scroll = {0, 0},
+        };
+    }
+
     int tcp_socket = self->connecting.tcp_socket, udp_socket = self->connecting.udp_socket;
     socks_set_nonblocking(tcp_socket);
     struct sockaddr_in serv_addr = self->connecting.addr;

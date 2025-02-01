@@ -53,7 +53,7 @@ ssize_t match_tcp_to_id(const struct Server *server, int sock) {
     return -1;
 }
 
-void server_send_gamestate(struct SnakeGame *game, int tcp_socket) {
+bool server_send_gamestate(struct SnakeGame *game, int tcp_socket) {
     char buffer[2048];
     sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_num=%zu\nsnakes=[\n", game->tick, game->world_size.x,
             game->world_size.y, game->snake_num);
@@ -74,12 +74,18 @@ void server_send_gamestate(struct SnakeGame *game, int tcp_socket) {
         sprintf(buffer + strlen(buffer), "%u, ", game->apples[i].color);
     }
     sprintf(buffer + strlen(buffer), "]\n");
-    if (socks_tcp_send(tcp_socket, buffer, strlen(buffer) + 1) != 1) {
+    int result = socks_tcp_send(tcp_socket, buffer, strlen(buffer) + 1);
+    if (result == -1) {
+        fprintf(stderr, "server.c: server_send_gamestate(): client disconnected\n");
+        return false;
+    }
+    if (result != 1) {
         fprintf(stderr, "server.c: server_send_gamestate(): failed to send buffer\n");
     }
+    return true;
 }
 
-bool server_accept_connection(struct Server *serv, struct Connection *conn) {
+bool server_accept_connection(struct Server *server, struct Connection *conn) {
     socks_set_nonblocking(conn->handle);
     struct Client client = {
         .client_tcp_buffer = protocol_tcp_buffer_new(conn->handle),
@@ -90,15 +96,28 @@ bool server_accept_connection(struct Server *serv, struct Connection *conn) {
         if ((message = protocol_tcp_buffer_get_message(&client.client_tcp_buffer)) != NULL) {
             sscanf(message, "udp_port=%hu\n", &client.client_udp_addr.sin_port);
             client.client_udp_addr.sin_port = htons(client.client_udp_addr.sin_port);
-            serv->client_num += 1;
-            serv->clients = realloc(serv->clients, serv->client_num * sizeof(struct Client));
-            serv->clients[serv->client_num - 1] = client;
+            server->client_num += 1;
+            server->clients = realloc(server->clients, server->client_num * sizeof(struct Client));
+            server->clients[server->client_num - 1] = client;
             return true;
         } else {
-            usleep(1 * 1000);
+            usleep(1000);
         }
     }
     return false;
+}
+
+bool server_disconnect(struct Server *server, size_t id) {
+    if (id >= server->client_num) {
+        return false;
+    }
+    server->client_num -= 1;
+    protocol_tcp_buffer_destroy(&server->clients[id].client_tcp_buffer);
+    for (size_t i = id; i < server->client_num; i++) {
+        server->clients[i] = server->clients[i + 1];
+    }
+    server->clients = realloc(server->clients, server->client_num * sizeof(struct Client));
+    return true;
 }
 
 void server_start_game(struct Server *server) {
@@ -146,13 +165,22 @@ int main() {
         .udp_socket = socks_udp_new(SERVER_PORT),
         .server_game.is_game_going = false,
     };
+    if (server.tcp_socket == -1) {
+        fprintf(stderr, "failed to open tcp socket, exiting\n");
+        return 1;
+    }
+    if (server.udp_socket == -1) {
+        fprintf(stderr, "failed to open udp socket, exiting\n");
+        return 1;
+    }
     socks_set_nonblocking(server.udp_socket);
     socks_set_nonblocking(server.tcp_socket);
     socks_udp_allow_broadcast(server.udp_socket);
     while (1) {
         // TCP socket
         struct Connection conn;
-        if (socks_tcp_server_accept(server.tcp_socket, &conn) == 1) {
+        conn.handle = socks_tcp_server_accept(server.tcp_socket, &conn.addr);
+        if (conn.handle >= 0) {
             server_accept_connection(&server, &conn);
         }
         if (!server.server_game.is_game_going && (server.client_num == 1)) {
@@ -208,7 +236,9 @@ int main() {
         }
         if (server.server_game.is_game_going && get_time() - server.server_game.sync_time >= TARGET_SYNC_TIME) {
             for (size_t i = 0; i < server.client_num; i++) {
-                server_send_gamestate(&server.server_game.game, server.clients[i].client_tcp_buffer.sock);
+                if (!server_send_gamestate(&server.server_game.game, server.clients[i].client_tcp_buffer.sock)) {
+                    server_disconnect(&server, i);
+                }
             }
             server.server_game.sync_time = get_time();
         }
