@@ -1,7 +1,7 @@
 client_sources = src/client.c src/snake.c src/network/socks.c src/network/protocol.c
 server_sources = src/server.c src/snake.c src/network/socks.c src/network/protocol.c
 
-debug_flags = -std=c99 -D_DEFAULT_SOURCE -Og -g -Wall -Wextra
+debug_flags = -std=c99 -D_DEFAULT_SOURCE -g -Wall -Wextra
 release_flags = -std=c99 -D_DEFAULT_SOURCE -Os -Wall
 
 unix_compiler = gcc
