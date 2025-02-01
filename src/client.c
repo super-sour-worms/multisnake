@@ -203,7 +203,7 @@ void app_mainmenu(struct App *self) {
 }
 
 bool is_server_new(struct AppServerSearch *server_search, struct sockaddr_in *addr) {
-    for (int i = 0; i < server_search->server_counter; i++) {
+    for (size_t i = 0; i < server_search->server_counter; i++) {
         if (!memcmp(&server_search->servers[i].addr, addr, sizeof(*addr))) {
             return false;
         }
@@ -275,8 +275,9 @@ void app_server_search(struct App *self) {
 
 bool app_sync_state(const char *buffer, struct SnakeGame *game) {
     const char *bufpos = buffer;
-    int buf_advance, buf_snake_num;
-    if (sscanf(bufpos, "sync:\ntick=%hu\nworldsize=(%hu %hu)\nsnake_num=%u\nsnakes=[\n%n", &game->tick,
+    int buf_advance;
+    size_t buf_snake_num;
+    if (sscanf(bufpos, "sync:\ntick=%hu\nworldsize=(%hu %hu)\nsnake_num=%zu\nsnakes=[\n%n", &game->tick,
                &game->world_size.x, &game->world_size.y, &buf_snake_num, &buf_advance) != 4) {
         return false;
     }
@@ -395,8 +396,8 @@ void app_draw_game(struct SnakeGame *game) {
                 Rectangle rect = gui_get_cell_rect(&pos, &game->world_size);
                 DrawRectangleRec((Rectangle){rect.x, rect.y, rect.width - 1, rect.height - 1}, RAYWHITE);
             }
-        for (int i = 0; i < game->snake_num; i++) {
-            for (int j = 0; j < game->snakes[i].len; j++) {
+        for (size_t i = 0; i < game->snake_num; i++) {
+            for (size_t j = 0; j < game->snakes[i].len; j++) {
                 float perc = (float) j / (game->snakes[i].len - 1);
                 Color seg_color = color_linterp((Color) {0, 56, 168, 255}, (Color) {214, 2, 112, 255}, perc);
                 DrawRectangleRec(gui_get_cell_rect(&game->snakes[i].pos[j], &game->world_size), seg_color);
@@ -465,7 +466,7 @@ int main() {
                 if (GetTime() - app.singleplayer.last_update_time >= TARGET_UPDATE_TIME) {
                     struct SnakeGame *game = &app.singleplayer.snakegame;
                     snake_move(&game->snakes[0]);
-                    for (int i = 0; i < game->apple_num; i++) {
+                    for (size_t i = 0; i < game->apple_num; i++) {
                         if (vec2i16_eq(&game->snakes[0].pos[0], &game->apples[i].pos)) {
                             apple_init(&game->apples[i], game);
                             snake_make_longer(&game->snakes[0]);
