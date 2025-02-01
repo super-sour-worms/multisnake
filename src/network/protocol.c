@@ -5,12 +5,13 @@
 
 #include <string.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include "socks.c"
 // #include "../snake.c" // DEBUG
 
 
 // Serialization
-int dir_serialize(const enum Dir *src, char *dst) {
+bool dir_serialize(const enum Dir *src, char *dst) {
     switch (*src) {
         case D_RIGHT:
             *dst = 0;
@@ -25,12 +26,12 @@ int dir_serialize(const enum Dir *src, char *dst) {
             *dst = 3;
             break;
         default:
-            return 0;
+            return false;
     }
-    return 1;
+    return true;
 }
 
-int dir_deserialize(const char *src, enum Dir *dst) {
+bool dir_deserialize(const char *src, enum Dir *dst) {
     switch (*src) {
         case 0:
             *dst = D_RIGHT;
@@ -45,9 +46,9 @@ int dir_deserialize(const char *src, enum Dir *dst) {
             *dst = D_DOWN;
             break;
         default:
-            return 0;
+            return false;
     }
-    return 1;
+    return true;
 }
 
 void vec2i16_serialize(const Vec2i16 *src, char *dst) {
@@ -91,7 +92,7 @@ struct CtSEvent {
 };
 
 
-int protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketData *data) {
+bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketData *data) {
     data->buf[0] = PROTOCOL_VERSION;
     switch (event.type) {
         case CSET_SERVER_SEARCH: // 0x00
@@ -100,22 +101,22 @@ int protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketData
             break;
         case CSET_CHANGE_DIR: // 0x10
             data->buf[1] = 0x10;
-            if (dir_serialize(&event.change_dir.dir, &data->buf[2]) != 1) {
-                return 0;
+            if (!dir_serialize(event.change_dir.dir, &data->buf[2])) {
+                return false;
             }
             data->buf_len = 3;
             break;
         default: // 0x??
             data->buf_len = 0;
-            return 0;
+            return false;
     }
-    return 1;
+    return true;
 }
 
-int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
+bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
     event->address = packet->addr;
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
-        return 0;
+        return false;
     }
     switch (packet->data.buf[1]) {
         case 0x00: // Server Search
@@ -124,43 +125,43 @@ int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent
         case 0x10: // Change Direction
             if (packet->data.buf_len < 3) {
                 event->type = CSET_INVALID;
-                return 0;
+                return false;
             }
             event->type = CSET_CHANGE_DIR;
-            if (dir_deserialize(&packet->data.buf[2], &event->change_dir.dir) != 1) {
+            if (!dir_deserialize(&packet->data.buf[2], &event->change_dir.dir)) {
                 event->type = CSET_INVALID;
-                return 0;
+                return false;
             }
             break;
         default: // Invalid
             event->type = CSET_INVALID;
-            return 0;
+            return false;
     }
-    return 1;
+    return true;
 }
 
-int protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent event) {
+bool protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent event) {
     struct Packet packet = { .addr = addr };
-    if (protocol_cts_serialize_packet(event, &packet.data) != 1) {
-        return 0;
+    if (!protocol_cts_serialize_packet(event, &packet.data)) {
+        return false;
     }
-    if (socks_udp_send(sock, &packet) != 1) {
-        return 0;
+    if (!socks_udp_send(sock, &packet)) {
+        return false;
     }
-    return 1;
+    return true;
 }
 
-int protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
+bool protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
     struct Packet packet;
-    if (socks_udp_recieve(sock, &packet) != 1) {
+    if (!socks_udp_recieve(sock, &packet)) {
         event->type = CSET_INVALID;
-        return 0;
+        return false;
     }
-    if (protocol_cts_deserialize_packet(&packet, event) != 1) {
+    if (!protocol_cts_deserialize_packet(&packet, event)) {
         fprintf(stderr, "protocol.c: protocol_cts_recieve_event(): invalid packet\n");
-        return 0;
+        return false;
     }
-    return 1;
+    return true;
 }
 
 
@@ -193,7 +194,7 @@ struct StCEvent {
     };
 };
 
-int protocol_stc_serialize_packet(const struct StCEvent event, struct PacketData *data) {
+bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketData *data) {
     data->buf[0] = PROTOCOL_VERSION;
     switch (event.type) {
         case SCET_IDENTIFICATION: // Identification
@@ -215,15 +216,15 @@ int protocol_stc_serialize_packet(const struct StCEvent event, struct PacketData
             data->buf_len = 9;
             break;
         default:
-            return 0;
+            return false;
     }
-    return 1;
+    return true;
 }
 
-int protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent *event) {
+bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent *event) {
     event->address = packet->addr;
     if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
-        return 0;
+        return false;
     }
     // TODO Buf len checks
     switch (packet->data.buf[1]) {
@@ -245,34 +246,34 @@ int protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent
             break;
         default:
             event->type = SCET_INVALID;
-            return 0;
+            return false;
     }
-    return 1;
+    return true;
 }
 
-int protocol_stc_send_event(int sock, struct sockaddr_in addr, struct StCEvent event) {
+bool protocol_stc_send_event(int sock, struct sockaddr_in addr, struct StCEvent event) {
     struct Packet packet = { .addr = addr };
-    if (protocol_stc_serialize_packet(event, &packet.data) != 1) {
-        return 0;
+    if (!protocol_stc_serialize_packet(event, &packet.data)) {
+        return false;
     }
-    if (socks_udp_send(sock, &packet) != 1) {
-        return 0;
+    if (!socks_udp_send(sock, &packet)) {
+        return false;
     }
-    return 1;
+    return true;
 }
 
 
-int protocol_stc_recieve_event(int sock, struct StCEvent *event) {
+bool protocol_stc_recieve_event(int sock, struct StCEvent *event) {
     struct Packet packet;
-    if (socks_udp_recieve(sock, &packet) != 1) {
+    if (!socks_udp_recieve(sock, &packet)) {
         event->type = SCET_INVALID;
-        return 0;
+        return false;
     }
-    if (protocol_stc_deserialize_packet(&packet, event) != 1) {
+    if (!protocol_stc_deserialize_packet(&packet, event)) {
         fprintf(stderr, "protocol.c: protocol_stc_recieve_event(): invalid packet\n");
-        return 0;
+        return false;
     }
-    return 1;
+    return true;
 }
 
 
@@ -314,7 +315,7 @@ void protocol_tcp_buffer_write(struct TCPBuffer *buf, void *data, size_t data_le
     buf->write_pos += data_len;
 }
 
-int protocol_tcp_buffer_recieve_data(struct TCPBuffer *buf) {
+bool protocol_tcp_buffer_recieve_data(struct TCPBuffer *buf) {
     char temp_buf[2048];
     ssize_t bytes_read;
     while ((bytes_read = socks_tcp_recieve(buf->sock, temp_buf, sizeof(temp_buf))) > 0) {
@@ -322,9 +323,9 @@ int protocol_tcp_buffer_recieve_data(struct TCPBuffer *buf) {
     }
     if (bytes_read == -1) {
         fprintf(stderr, "protocol.c: protocol_tcp_buffer_recieve_data(): failed to update buffer data\n");
-        return 0;
+        return false;
     } else {
-        return 1;
+        return true;
     }
 }
 
