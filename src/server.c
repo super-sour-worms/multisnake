@@ -55,17 +55,17 @@ ssize_t match_tcp_to_id(const struct Server *server, int sock) {
 
 void server_send_gamestate(struct SnakeGame *game, int tcp_socket) {
     char buffer[2048];
-    sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_num=%u\nsnakes=[\n", game->tick, game->world_size.x,
+    sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_num=%zu\nsnakes=[\n", game->tick, game->world_size.x,
             game->world_size.y, game->snake_num);
     for (size_t i = 0; i < game->snake_num; i++) {
-        sprintf(buffer + strlen(buffer), "snake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[",
+        sprintf(buffer + strlen(buffer), "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[",
                 game->snakes[i].len, game->snakes[i].prev_dir, game->snakes[i].dir);
         for (size_t j = 0; j < game->snakes[i].len; j++) {
             sprintf(buffer + strlen(buffer), "(%d %d), ", game->snakes[i].pos[j].x, game->snakes[i].pos[j].y);
         }
         sprintf(buffer + strlen(buffer), "]\n");
     }
-    sprintf(buffer + strlen(buffer), "]\napple_num=%u\napple_pos=[", game->apple_num);
+    sprintf(buffer + strlen(buffer), "]\napple_num=%zu\napple_pos=[", game->apple_num);
     for (size_t i = 0; i < game->apple_num; i++) {
         sprintf(buffer + strlen(buffer), "(%d %d), ", game->apples[i].pos.x, game->apples[i].pos.y);
     }

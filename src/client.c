@@ -282,7 +282,7 @@ int app_sync_state(const char *buffer, struct SnakeGame *game) {
     }
     game->snake_num = buf_snake_num;
     for (int i = 0; i < game->snake_num; i++) {
-        if (sscanf(bufpos, "snake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[%n", &game->snakes[i].len,
+        if (sscanf(bufpos, "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[%n", &game->snakes[i].len,
                &game->snakes[i].prev_dir, &game->snakes[i].dir, &buf_advance) != 3) {
             return 0;
         }
@@ -301,7 +301,7 @@ int app_sync_state(const char *buffer, struct SnakeGame *game) {
         sscanf(bufpos, "]\n%n", &buf_advance);
         bufpos += buf_advance;
     }
-    if (sscanf(bufpos, "]\napple_num=%u\napple_pos=[%n", &game->apple_num, &buf_advance) != 1) {
+    if (sscanf(bufpos, "]\napple_num=%zu\napple_pos=[%n", &game->apple_num, &buf_advance) != 1) {
         return 0;
     }
     bufpos += buf_advance;
