@@ -85,7 +85,6 @@ struct CtSEvent {
     union {
         struct {
             enum Dir dir;
-            uint16_t tick;
         } change_dir;
     };
 };
@@ -100,11 +99,10 @@ int protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketData
             break;
         case CSET_CHANGE_DIR: // 0x10
             data->buf[1] = 0x10;
-            *(uint16_t *) &data->buf[2] = htons(event.change_dir.tick);
-            if (dir_serialize(&event.change_dir.dir, &data->buf[4]) != 1) {
+            if (dir_serialize(&event.change_dir.dir, &data->buf[2]) != 1) {
                 return 0;
             }
-            data->buf_len = 5;
+            data->buf_len = 3;
             break;
         default: // 0x??
             data->buf_len = 0;
@@ -123,13 +121,12 @@ int protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent
             event->type = CSET_SERVER_SEARCH;
             break;
         case 0x10: // Change Direction
-            if (packet->data.buf_len < 5) {
+            if (packet->data.buf_len < 3) {
                 event->type = CSET_INVALID;
                 return 0;
             }
             event->type = CSET_CHANGE_DIR;
-            event->change_dir.tick = ntohs(*(uint16_t *) &packet->data.buf[2]);
-            if (dir_deserialize(&packet->data.buf[4], &event->change_dir.dir) != 1) {
+            if (dir_deserialize(&packet->data.buf[2], &event->change_dir.dir) != 1) {
                 event->type = CSET_INVALID;
                 return 0;
             }
@@ -352,7 +349,7 @@ struct History {
 
 struct History protocol_history_new() {
     return (struct History) {
-        .state = snakegame_new(),
+        .state = snakegame_new(1), // TODO replace magic with something(?)
         .events = malloc(0),
         .event_num = 0,
         .event_capacity = 0,
@@ -405,35 +402,43 @@ void protocol_history_predict_tick(struct History *hist) {
         switch (hist->events[i].type) {
             case SCET_DIR_CHANGED:
                 if (hist->state.tick == hist->events[i].dir_changed.tick) {
-                    snake_update_dir(&hist->state.snake, hist->events[i].dir_changed.dir);
+                    snake_update_dir(&hist->state.snakes[hist->events[i].dir_changed.snake_id],
+                                     hist->events[i].dir_changed.dir);
                 }
                 break;
             case SCET_APPLE_EATEN:
                 if (hist->state.tick == hist->events[i].apple_eaten.tick) {
                     hist->state.apples[hist->events[i].apple_eaten.apple_id] = hist->events[i].apple_eaten.new_apple;
-                    snake_make_longer(&hist->state.snake);
+                    // snake_make_longer(&hist->state.snakes[hist->events[i].apple_eaten.snake_id]);
                 }
                 break;
             default:
                 break;
         }
     }
-    snake_move(&hist->state.snake);
-    for (int i = 0; i < hist->state.apple_num; i++) {
-        if (vec2i16_eq(&hist->state.snake.pos[0], &hist->state.apples[i].pos)) {
-            hist->state.apples[i].pos = (Vec2i16) {-1, -1};
-            hist->state.apples[i].color = 0;
-            snake_make_longer(&hist->state.snake);
+    for (int i = 0; i < hist->state.snake_num; i++) {
+        snake_move(&hist->state.snakes[i]);
+        for (int j = 0; j < hist->state.apple_num; j++) {
+            if (vec2i16_eq(&hist->state.snakes[i].pos[0], &hist->state.apples[j].pos)) {
+                hist->state.apples[j].pos = (Vec2i16) {-1, -1};
+                hist->state.apples[j].color = 0;
+                snake_make_longer(&hist->state.snakes[i]);
+            }
         }
+        hist->state.snakes[i].prev_dir = hist->state.snakes[i].dir;
     }
-    hist->state.snake.prev_dir = hist->state.snake.dir;
     hist->state.tick += 1;
 }
 
 struct SnakeGame protocol_history_predict_untill(const struct History *hist, uint16_t tick) {
     struct History hist_copy = *hist;
-    hist_copy.state.snake.pos = malloc(hist->state.snake.capacity * sizeof(Vec2i16));
-    memcpy(hist_copy.state.snake.pos, hist->state.snake.pos, hist->state.snake.capacity * sizeof(Vec2i16));
+    hist_copy.state.snakes = malloc(hist->state.snake_num * sizeof(struct Snake));
+    memcpy(hist_copy.state.snakes, hist->state.snakes, hist->state.snake_num * sizeof(struct Snake));
+    for (int i = 0; i < hist->state.snake_num; i++) {
+        hist_copy.state.snakes[i].pos = malloc(hist->state.snakes[i].capacity * sizeof(Vec2i16));
+        memcpy(hist_copy.state.snakes[i].pos, hist->state.snakes[i].pos,
+               hist->state.snakes[i].capacity * sizeof(Vec2i16));
+    }
     while (hist_copy.state.tick < tick) {
         protocol_history_predict_tick(&hist_copy);
     }

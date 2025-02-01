@@ -160,7 +160,7 @@ struct App {
             uint16_t tick;
             struct sockaddr_in serv_addr;
             struct TCPBuffer tcp_buffer;
-            int udp_socket;
+            int udp_socket, self_id;
             double last_update_time;
         } multiplayer;
     };
@@ -175,7 +175,7 @@ void app_mainmenu(struct App *self) {
                               half_width, (half_height - 45) * 2 / 3, 20, GRAY);
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height - 60, 180, 30}), "#131#singleplayer")) {
             self->state = AS_SINGLEPLAYER;
-            self->singleplayer.snakegame = snakegame_new();
+            self->singleplayer.snakegame = snakegame_new(1); // TODO Replace magic
             self->singleplayer.last_update_time = GetTime();
             snakegame_init(&self->singleplayer.snakegame, 3);
         }
@@ -266,41 +266,41 @@ void app_server_search(struct App *self) {
 }
 
 int app_sync_state(const char *buffer, struct SnakeGame *game) {
-    int buf_advance;
+    // printf("---%s---\n", buffer);
     const char *bufpos = buffer;
-    int matched;
-    if ((matched = sscanf(bufpos, "sync:\ntick=%hu\nworldsize=(%hu %hu)\nsnake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\n\
-               snake_pos=[%n", &game->tick, &game->world_size.x, &game->world_size.y, &game->snake.len,
-               &game->snake.prev_dir, &game->snake.dir, &buf_advance)) != 6) {
+    int buf_advance;
+    if (sscanf(bufpos, "sync:\ntick=%hu\nworldsize=(%hu %hu)\nsnake_num=%u\nsnakes=[\n%n", &game->tick,
+               &game->world_size.x, &game->world_size.y, &game->snake_num, &buf_advance) != 4) {
         return 0;
     }
     bufpos += buf_advance;
-    while (game->snake.capacity < game->snake.len) {
-        game->snake.capacity += 64;
-        game->snake.pos = realloc(game->snake.pos, game->snake.capacity * sizeof(Vec2i16));
-    }
-    for (int i = 0; i < game->snake.len; i++) {
-        if (sscanf(bufpos, "(%hd %hd), %n", &game->snake.pos[i].x, &game->snake.pos[i].y, &buf_advance) != 2) {
+    for (int i = 0; i < game->snake_num; i++) {
+        if (sscanf(bufpos, "snake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[%n", &game->snakes[i].len,
+               &game->snakes[i].prev_dir, &game->snakes[i].dir, &buf_advance) != 3) {
             return 0;
         }
+        bufpos += buf_advance;
+        for (int j = 0; j < game->snakes[i].len; j++) {
+            if (sscanf(bufpos, "(%hd %hd), %n", &game->snakes[i].pos[j].x, &game->snakes[i].pos[j].y,
+                       &buf_advance) != 2) {
+                return 0;
+            }
+            bufpos += buf_advance;
+        }
+        sscanf(bufpos, "]\n%n", &buf_advance);
         bufpos += buf_advance;
     }
     if (sscanf(bufpos, "]\napple_num=%u\napple_pos=[%n", &game->apple_num, &buf_advance) != 1) {
         return 0;
     }
     bufpos += buf_advance;
-    if (game->apple_num > 16) {
-        return 0;
-    }
     for (int i = 0; i < game->apple_num; i++) {
         if (sscanf(bufpos, "(%hd %hd), %n", &game->apples[i].pos.x, &game->apples[i].pos.y, &buf_advance) != 2) {
             return 0;
         }
         bufpos += buf_advance;
     }
-    if (sscanf(bufpos, "]\napple_colors=[%n", &buf_advance) != 0) {
-        return 0;
-    }
+    sscanf(bufpos, "]\napple_colors=[%n", &buf_advance);
     bufpos += buf_advance;
     for (int i = 0; i < game->apple_num; i++) {
         if (sscanf(bufpos, "%hhu, %n", &game->apples[i].color, &buf_advance) != 1) {
@@ -308,9 +308,7 @@ int app_sync_state(const char *buffer, struct SnakeGame *game) {
         }
         bufpos += buf_advance;
     }
-    if (sscanf(bufpos, "]\n%n", &buf_advance) != 0) {
-        return 0;
-    }
+    sscanf(bufpos, "]\n");
     return 1;
 }
 
@@ -332,6 +330,7 @@ void app_connecting(struct App *self) {
     struct sockaddr_in serv_addr = self->connecting.addr;
     self->state = AS_MULTIPLAYER;
     self->multiplayer = (struct AppMultiplayer) {
+        .self_id = 0, // TODO Replace magic
         .last_update_time = GetTime(),
         .history = protocol_history_new(),
         .tcp_buffer = protocol_tcp_buffer_new(tcp_socket),
@@ -341,7 +340,9 @@ void app_connecting(struct App *self) {
     char *message;
     while (1) {
         if ((message = protocol_tcp_buffer_get_message(&self->multiplayer.tcp_buffer)) != NULL) {
-            app_sync_state(message, &self->multiplayer.history.state);
+            if (app_sync_state(message, &self->multiplayer.history.state) != 1) {
+                fprintf(stderr, "failed to sync game state\n");
+            }
             break;
         } else {
             usleep(1000);
@@ -359,10 +360,12 @@ void app_draw_game(struct SnakeGame *game) {
                 Rectangle rect = gui_get_cell_rect(&pos, &game->world_size);
                 DrawRectangleRec((Rectangle){rect.x, rect.y, rect.width - 1, rect.height - 1}, RAYWHITE);
             }
-        for (int i = 0; i < game->snake.len; i++) {
-            float perc = (float)i / (game->snake.len - 1);
-            Color seg_color = color_linterp((Color) {0, 56, 168, 255}, (Color) {214, 2, 112, 255}, perc);
-            DrawRectangleRec(gui_get_cell_rect(&game->snake.pos[i], &game->world_size), seg_color);
+        for (int i = 0; i < game->snake_num; i++) {
+            for (int j = 0; j < game->snakes[i].len; j++) {
+                float perc = (float) j / (game->snakes[i].len - 1);
+                Color seg_color = color_linterp((Color) {0, 56, 168, 255}, (Color) {214, 2, 112, 255}, perc);
+                DrawRectangleRec(gui_get_cell_rect(&game->snakes[i].pos[j], &game->world_size), seg_color);
+            }
         }
         for (int i = 0; i < game->apple_num; i++) {
             DrawRectangleRec(gui_get_cell_rect(&game->apples[i].pos, &game->world_size),
@@ -424,21 +427,21 @@ int main() {
             case AS_SINGLEPLAYER: {
                 enum Dir keyboard_dir;
                 if (get_keyboard_dir(&keyboard_dir)) {
-                    snake_update_dir(&app.singleplayer.snakegame.snake, keyboard_dir);
+                    snake_update_dir(&app.singleplayer.snakegame.snakes[0], keyboard_dir);
                 }
                 if (GetTime() - app.singleplayer.last_update_time >= TARGET_UPDATE_TIME) {
                     struct SnakeGame *game = &app.singleplayer.snakegame;
-                    snake_move(&game->snake);
+                    snake_move(&game->snakes[0]);
                     for (int i = 0; i < game->apple_num; i++) {
-                        if (vec2i16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
+                        if (vec2i16_eq(&game->snakes[0].pos[0], &game->apples[i].pos)) {
                             apple_init(&game->apples[i], game);
-                            snake_make_longer(&game->snake);
+                            snake_make_longer(&game->snakes[0]);
                         }
                     }
-                    if (snake_is_eating_itself(&game->snake) || snake_is_eating_wall(&game->snake, game->world_size)) {
+                    if (snake_is_eating_itself(&game->snakes[0]) || snake_is_eating_wall(&game->snakes[0], game->world_size)) {
                         app.state = AS_GAMEOVER;
                     }
-                    game->snake.prev_dir = game->snake.dir;
+                    game->snakes[0].prev_dir = game->snakes[0].dir;
                     app_draw_game(game);
                     game->tick += 1;
                     app.singleplayer.last_update_time = GetTime();
@@ -451,17 +454,17 @@ int main() {
                 enum Dir keyboard_dir;
                 struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
                                                                                   app.multiplayer.tick);
-                if (get_keyboard_dir(&keyboard_dir) && snake_update_dir(&predicted_game.snake, keyboard_dir)) {
+                if (get_keyboard_dir(&keyboard_dir)
+                    && snake_update_dir(&predicted_game.snakes[app.multiplayer.self_id], keyboard_dir)) {
                     struct CtSEvent server_event = {
                         .type = CSET_CHANGE_DIR,
-                        .change_dir.dir = predicted_game.snake.dir,
-                        .change_dir.tick = app.multiplayer.tick,
+                        .change_dir.dir = predicted_game.snakes[app.multiplayer.self_id].dir,
                     };
                     protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, server_event);
                     struct StCEvent event = {
                         .type = SCET_DIR_CHANGED,
                         .dir_changed.dir = server_event.change_dir.dir,
-                        .dir_changed.tick = server_event.change_dir.tick,
+                        .dir_changed.tick = app.multiplayer.tick,
                         .dir_changed.snake_id = 0, // TODO multiple snakes
                     };
                     protocol_history_add_event(&app.multiplayer.history, &event);

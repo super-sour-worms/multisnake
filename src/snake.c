@@ -150,9 +150,9 @@ struct Apple {
 
 // Snake Game [def]
 struct SnakeGame {
-    struct Snake snake;
-    int apple_num;
+    struct Snake *snakes;
     struct Apple apples[16];
+    int snake_num, apple_num;
     Vec2i16 world_size;
     uint16_t tick;
 };
@@ -162,34 +162,39 @@ struct SnakeGame {
 void apple_init(struct Apple *self, const struct SnakeGame *game) {
     self->color = 1 + rand() % 4;
 
-    int is_colliding = 1;
-    do {
-        self->pos = (Vec2i16) { rand() % game->world_size.x, rand() % game->world_size.y };
-        is_colliding = 0;
-        for (int i = 0; i < game->snake.len; i++) {
-            if (vec2i16_eq(&game->snake.pos[i], &self->pos)) {
-                is_colliding = 1;
-                break;
+    next:
+    self->pos = (Vec2i16) { rand() % game->world_size.x, rand() % game->world_size.y };
+    for (int i = 0; i < game->snake_num; i++) {
+        for (int j = 0; j < game->snakes[i].len; j++) {
+            if (vec2i16_eq(&game->snakes[i].pos[j], &self->pos)) {
+                goto next;
             }
         }
-    } while (is_colliding);
+    }
 }
 
 // Snake Game [impl]
-struct SnakeGame snakegame_new() {
-    return (struct SnakeGame){
-        .snake = snake_new(),
+struct SnakeGame snakegame_new(int snake_num) {
+    struct SnakeGame game = {
+        .snakes = malloc(snake_num * sizeof(struct Snake)),
+        .snake_num = snake_num,
     };
+    for (int i = 0; i < snake_num; i++) {
+        game.snakes[i] = snake_new();
+    }
+    return game;
 }
 
 void snakegame_init(struct SnakeGame *self, int apple_num) {
     self->world_size = (Vec2i16) {24, 24};
 
-    self->snake.prev_dir = self->snake.dir = D_UP;
-    self->snake.len = 3;
-    self->snake.pos[0].x = self->world_size.x / 2;
-    self->snake.pos[0].y = self->world_size.y / 2;
-    snake_stretch(&self->snake);
+    for (int i = 0; i < self->snake_num; i++) {
+        self->snakes[i].prev_dir = self->snakes[i].dir = D_UP;
+        self->snakes[i].len = 3;
+        self->snakes[i].pos[0].x = self->world_size.x / 2;
+        self->snakes[i].pos[0].y = self->world_size.y / 2;
+        snake_stretch(&self->snakes[i]);
+    }
 
     self->apple_num = apple_num;
     for (int i = 0; i < apple_num; i++) {
@@ -198,5 +203,8 @@ void snakegame_init(struct SnakeGame *self, int apple_num) {
 }
 
 void snakegame_destroy(struct SnakeGame *self) {
-    snake_destroy(&self->snake);
+    for (int i = 0; i < self->snake_num; i++) {
+        snake_destroy(&self->snakes[i]);
+    }
+    free(self->snakes);
 }

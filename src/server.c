@@ -30,10 +30,15 @@ double get_time() {
 
 void server_send_gamestate(struct SnakeGame *game, int tcp_socket) {
     char buffer[2048];
-    sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[",
-            game->tick, game->world_size.x, game->world_size.y, game->snake.len, game->snake.prev_dir, game->snake.dir);
-    for (int i = 0; i < game->snake.len; i++) {
-        sprintf(buffer + strlen(buffer), "(%d %d), ", game->snake.pos[i].x, game->snake.pos[i].y);
+    sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_num=%u\nsnakes=[\n", game->tick, game->world_size.x,
+            game->world_size.y, game->snake_num);
+    for (int i = 0; i < game->snake_num; i++) {
+        sprintf(buffer + strlen(buffer), "snake_len=%u\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[",
+                game->snakes[i].len, game->snakes[i].prev_dir, game->snakes[i].dir);
+        for (int j = 0; j < game->snakes[i].len; j++) {
+            sprintf(buffer + strlen(buffer), "(%d %d), ", game->snakes[i].pos[j].x, game->snakes[i].pos[j].y);
+        }
+        sprintf(buffer + strlen(buffer), "]\n");
     }
     sprintf(buffer + strlen(buffer), "]\napple_num=%u\napple_pos=[", game->apple_num);
     for (int i = 0; i < game->apple_num; i++) {
@@ -74,22 +79,24 @@ void start_server_game(struct ServerSideGame *server_game) {
 
 void server_update_game(struct Server *server) {
     struct SnakeGame *game = &server->server_game.game;
-    snake_move(&game->snake);
-    for (int i = 0; i < game->apple_num; i++) {
-        if (vec2i16_eq(&game->snake.pos[0], &game->apples[i].pos)) {
-            apple_init(&game->apples[i], game);
-            snake_make_longer(&game->snake);
-            struct StCEvent event = {
-                .type = SCET_APPLE_EATEN,
-                .apple_eaten.snake_id = 0, // TODO: multiple snakes
-                .apple_eaten.apple_id = i,
-                .apple_eaten.new_apple = game->apples[i],
-            };
-            protocol_stc_send_event(server->udp_socket, server->server_game.client_udp_addr, event);
+    for (int i = 0; i < game->snake_num; i++) {
+        snake_move(&game->snakes[i]);
+        for (int j = 0; j < game->apple_num; j++) {
+            if (vec2i16_eq(&game->snakes[i].pos[0], &game->apples[j].pos)) {
+                apple_init(&game->apples[j], game);
+                snake_make_longer(&game->snakes[i]);
+                struct StCEvent event = {
+                    .type = SCET_APPLE_EATEN,
+                    .apple_eaten.snake_id = 0, // TODO: multiple snakes
+                    .apple_eaten.apple_id = j,
+                    .apple_eaten.new_apple = game->apples[j],
+                };
+                protocol_stc_send_event(server->udp_socket, server->server_game.client_udp_addr, event);
+            }
         }
+        game->snakes[i].prev_dir = game->snakes[i].dir;
     }
     // TODO gameover
-    game->snake.prev_dir = game->snake.dir;
     game->tick += 1;
 }
 
@@ -100,7 +107,7 @@ int main() {
         .name = "the server of good",
         .tcp_socket = socks_tcp_server_new(SERVER_PORT, SERVER_BACKLOG),
         .udp_socket = socks_udp_new(SERVER_PORT),
-        .server_game.game = snakegame_new(),
+        .server_game.game = snakegame_new(1), // TODO make snake num dynamic
         .server_game.is_game_going = 0,
     };
     socks_set_nonblocking(server.udp_socket);
@@ -131,8 +138,7 @@ int main() {
                     break;
                 }
                 case CSET_CHANGE_DIR: {
-                    server.server_game.game.snake.dir = event.change_dir.dir;
-                    // TODO tick history
+                    server.server_game.game.snakes[0].dir = event.change_dir.dir; // TODO match addr with id
                     break;
                 }
                 default: {
