@@ -4,11 +4,11 @@ static const int SCREEN_HEIGHT = 720;
 static const int SERVER_SEARCH_BROADCAST_UPDATE = 5;
 
 
-#include "snake.c"
-#include "network/protocol.c"
-#include <stdio.h>
 #include <time.h>
-#include <unistd.h>
+#include "network/socks.c"
+#include "snake.c"
+#include "network/protocol-udp.c"
+#include "network/protocol-tcp.c"
 
 #if PLATFORM == PLATFORM_UNIX
     #include "../deps/raylib-5.5_linux_amd64/include/raylib.h"
@@ -273,67 +273,6 @@ void app_server_search(struct App *self) {
     EndDrawing();
 }
 
-bool app_sync_state(const char *buffer, struct SnakeGame *game) {
-    const char *bufpos = buffer;
-    int buf_advance;
-    size_t buf_snake_num;
-    if (sscanf(bufpos, "sync:\ntick=%hu\nworldsize=(%hu %hu)\nsnake_num=%zu\nsnakes=[\n%n", &game->tick,
-               &game->world_size.x, &game->world_size.y, &buf_snake_num, &buf_advance) != 4) {
-        return false;
-    }
-    bufpos += buf_advance;
-    if (buf_snake_num > game->snake_num) {
-        game->snakes = realloc(game->snakes, buf_snake_num * sizeof(struct Snake));
-        printf("realloc snakes\n");
-        for (size_t i = game->snake_num; i < buf_snake_num; i++) {
-            game->snakes[i] = snake_new();
-            printf("init snake with pos: %p\n", game->snakes[i].pos);
-        }
-    }
-    game->snake_num = buf_snake_num;
-    for (size_t i = 0; i < game->snake_num; i++) {
-        if (sscanf(bufpos, "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[%n", &game->snakes[i].len,
-               &game->snakes[i].prev_dir, &game->snakes[i].dir, &buf_advance) != 3) {
-            return false;
-        }
-        bufpos += buf_advance;
-        while (game->snakes[i].len > game->snakes[i].capacity) {
-            game->snakes[i].capacity += 64;
-            printf("realloc: %p\n", game->snakes[i].pos);
-            game->snakes[i].pos = realloc(game->snakes[i].pos, game->snakes[i].capacity * sizeof(Vec2i16));
-        }
-        for (size_t j = 0; j < game->snakes[i].len; j++) {
-            if (sscanf(bufpos, "(%hd %hd), %n", &game->snakes[i].pos[j].x, &game->snakes[i].pos[j].y,
-                       &buf_advance) != 2) {
-                return false;
-            }
-            bufpos += buf_advance;
-        }
-        sscanf(bufpos, "]\n%n", &buf_advance);
-        bufpos += buf_advance;
-    }
-    if (sscanf(bufpos, "]\napple_num=%zu\napple_pos=[%n", &game->apple_num, &buf_advance) != 1) {
-        return false;
-    }
-    bufpos += buf_advance;
-    for (size_t i = 0; i < game->apple_num; i++) {
-        if (sscanf(bufpos, "(%hd %hd), %n", &game->apples[i].pos.x, &game->apples[i].pos.y, &buf_advance) != 2) {
-            return false;
-        }
-        bufpos += buf_advance;
-    }
-    sscanf(bufpos, "]\napple_colors=[%n", &buf_advance);
-    bufpos += buf_advance;
-    for (size_t i = 0; i < game->apple_num; i++) {
-        if (sscanf(bufpos, "%hhu, %n", &game->apples[i].color, &buf_advance) != 1) {
-            return false;
-        }
-        bufpos += buf_advance;
-    }
-    sscanf(bufpos, "]\n");
-    return true;
-}
-
 void app_connecting(struct App *self) {
     int half_width = GetScreenWidth() / 2, half_height = GetScreenHeight() / 2;
     BeginDrawing();
@@ -366,7 +305,7 @@ void app_connecting(struct App *self) {
     char *message;
     for (int i = 0; i < 1000; i++) {
         if ((message = protocol_tcp_buffer_get_message(&self->multiplayer.tcp_buffer)) != NULL) {
-            if (app_sync_state(message, &self->multiplayer.history.state) != 1) {
+            if (protocol_recieve_state(message, &self->multiplayer.history.state) != 1) {
                 fprintf(stderr, "failed to sync game state\n");
             }
             return; // Success
@@ -520,7 +459,7 @@ int main() {
                 } else {
                     char *message;
                     while ((message = protocol_tcp_buffer_get_message(&app.multiplayer.tcp_buffer)) != NULL) {
-                        app_sync_state(message, &app.multiplayer.history.state);
+                        protocol_recieve_state(message, &app.multiplayer.history.state);
                     }
                     struct StCEvent event;
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event) == 1) {

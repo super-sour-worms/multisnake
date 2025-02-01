@@ -4,9 +4,7 @@
 
 #include <stddef.h>
 #include <string.h>
-#include <stdint.h>
-#include <stdbool.h>
-#include "socks.c"
+// #include "socks.c" // DEBUG
 // #include "../snake.c" // DEBUG
 
 
@@ -351,76 +349,6 @@ bool protocol_stc_recieve_event(int sock, struct StCEvent *event) {
         return false;
     }
     return true;
-}
-
-
-struct TCPBuffer {
-    int sock;
-    char *start;
-    char *read_pos;
-    char *write_pos;
-    size_t capacity;
-};
-
-struct TCPBuffer protocol_tcp_buffer_new(int sock) {
-    struct TCPBuffer buf;
-    buf.capacity = 0;
-    buf.start = buf.read_pos = buf.write_pos = malloc(buf.capacity);
-    buf.sock = sock;
-    return buf;
-}
-
-void protocol_tcp_buffer_destroy(struct TCPBuffer *buf) {
-    free(buf->start);
-    socks_tcp_destroy(buf->sock);
-}
-
-void protocol_tcp_buffer_realloc(struct TCPBuffer *buf, size_t size) {
-    void *new_start = malloc(size);
-    memcpy(new_start, buf->read_pos, buf->write_pos - buf->read_pos);
-    free(buf->start);
-    ptrdiff_t write_advance = (intptr_t) buf->write_pos - (intptr_t) buf->read_pos;
-    *buf = (struct TCPBuffer) {
-        .start = new_start,
-        .read_pos = new_start,
-        .write_pos = (char *) ((intptr_t) new_start + write_advance),
-        .capacity = size,
-        .sock = buf->sock,
-    };
-}
-
-void protocol_tcp_buffer_write(struct TCPBuffer *buf, void *data, size_t data_len) {
-    if (buf->capacity < (buf->write_pos - buf->start) + data_len) {
-        protocol_tcp_buffer_realloc(buf, (buf->write_pos - buf->start) + data_len + 4096);
-    }
-    memcpy(buf->write_pos, data, data_len);
-    buf->write_pos += data_len;
-}
-
-bool protocol_tcp_buffer_recieve_data(struct TCPBuffer *buf) {
-    char temp_buf[2048];
-    ssize_t bytes_read;
-    while ((bytes_read = socks_tcp_recieve(buf->sock, temp_buf, sizeof(temp_buf))) > 0) {
-        protocol_tcp_buffer_write(buf, temp_buf, bytes_read);
-    }
-    if (bytes_read == -1) {
-        fprintf(stderr, "protocol.c: protocol_tcp_buffer_recieve_data(): failed to update buffer data\n");
-        return false;
-    } else {
-        return true;
-    }
-}
-
-char *protocol_tcp_buffer_get_message(struct TCPBuffer *buf) {
-    protocol_tcp_buffer_recieve_data(buf);
-    for (char *pos = buf->read_pos; pos < buf->write_pos; pos++) {
-        if (*pos == '\0') {
-            char *old_read_pos = buf->read_pos;
-            buf->read_pos += strlen(buf->read_pos) + 1;
-            return old_read_pos;
-        }
-    }
-    return NULL;
 }
 
 

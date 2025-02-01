@@ -3,9 +3,10 @@
 #define TARGET_SYNC_TIME 1 / TARGET_SYNC_FREQUENCY
 
 #include <time.h>
-#include <stdbool.h>
+#include "network/socks.c"
 #include "snake.c"
-#include "network/protocol.c"
+#include "network/protocol-udp.c"
+#include "network/protocol-tcp.c"
 
 
 struct Client {
@@ -53,38 +54,6 @@ ssize_t match_tcp_to_id(const struct Server *server, int sock) {
     return -1;
 }
 
-bool server_send_gamestate(struct SnakeGame *game, int tcp_socket) {
-    char buffer[2048];
-    sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_num=%zu\nsnakes=[\n", game->tick, game->world_size.x,
-            game->world_size.y, game->snake_num);
-    for (size_t i = 0; i < game->snake_num; i++) {
-        sprintf(buffer + strlen(buffer), "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[",
-                game->snakes[i].len, game->snakes[i].prev_dir, game->snakes[i].dir);
-        for (size_t j = 0; j < game->snakes[i].len; j++) {
-            sprintf(buffer + strlen(buffer), "(%d %d), ", game->snakes[i].pos[j].x, game->snakes[i].pos[j].y);
-        }
-        sprintf(buffer + strlen(buffer), "]\n");
-    }
-    sprintf(buffer + strlen(buffer), "]\napple_num=%zu\napple_pos=[", game->apple_num);
-    for (size_t i = 0; i < game->apple_num; i++) {
-        sprintf(buffer + strlen(buffer), "(%d %d), ", game->apples[i].pos.x, game->apples[i].pos.y);
-    }
-    sprintf(buffer + strlen(buffer), "]\napple_colors=[");
-    for (size_t i = 0; i < game->apple_num; i++) {
-        sprintf(buffer + strlen(buffer), "%u, ", game->apples[i].color);
-    }
-    sprintf(buffer + strlen(buffer), "]\n");
-    int result = socks_tcp_send(tcp_socket, buffer, strlen(buffer) + 1);
-    if (result == -1) {
-        fprintf(stderr, "server.c: server_send_gamestate(): client disconnected\n");
-        return false;
-    }
-    if (result != 1) {
-        fprintf(stderr, "server.c: server_send_gamestate(): failed to send buffer\n");
-    }
-    return true;
-}
-
 bool server_accept_connection(struct Server *server, struct Connection *conn) {
     socks_set_nonblocking(conn->handle);
     struct Client client = {
@@ -125,7 +94,7 @@ void server_start_game(struct Server *server) {
     server->server_game.sync_time = server->server_game.update_time = get_time();
     server->server_game.is_game_going = true;
     for (size_t i = 0; i < server->client_num; i++) {
-        server_send_gamestate(&server->server_game.game, server->clients[i].client_tcp_buffer.sock);
+        protocol_send_state(&server->server_game.game, server->clients[i].client_tcp_buffer.sock);
     }
 }
 
@@ -236,7 +205,7 @@ int main() {
         }
         if (server.server_game.is_game_going && get_time() - server.server_game.sync_time >= TARGET_SYNC_TIME) {
             for (size_t i = 0; i < server.client_num; i++) {
-                if (!server_send_gamestate(&server.server_game.game, server.clients[i].client_tcp_buffer.sock)) {
+                if (!protocol_send_state(&server.server_game.game, server.clients[i].client_tcp_buffer.sock)) {
                     server_disconnect(&server, i);
                 }
             }
