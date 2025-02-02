@@ -13,6 +13,7 @@
 struct Client {
     struct TCPBuffer client_tcp_buffer;
     struct sockaddr_in client_udp_addr;
+    bool ready;
 };
 
 struct ServerSideGame {
@@ -60,6 +61,7 @@ bool server_accept_connection(struct Server *server, struct Connection *conn) {
     struct Client client = {
         .client_tcp_buffer = protocol_tcp_buffer_new(conn->handle),
         .client_udp_addr = conn->addr,
+        .ready = false,
     };
     char *message;
     for (int i = 0; i < 50; i++) {
@@ -107,6 +109,7 @@ void server_start_game(struct Server *server) {
     server->server_game.tick_sync_time = 0;
     server->server_game.is_game_going = true;
     for (size_t i = 0; i < server->client_num; i++) {
+        server->clients[i].ready = false;
         protocol_send_state(&server->server_game.game, server->clients[i].client_tcp_buffer.sock);
     }
 }
@@ -176,13 +179,24 @@ int main() {
         if (conn.handle >= 0) {
             server_accept_connection(&server, &conn);
         }
-        if (!server.server_game.is_game_going && (server.client_num == 1)) {
-            server_start_game(&server);
+        if (!server.server_game.is_game_going) {
+            bool everyone_ready = server.client_num != 0 ? true : false;
+            for (size_t i = 0; i < server.client_num; i++) {
+                if (!server.clients[i].ready) {
+                    everyone_ready = false;
+                    break;
+                }
+            }
+            if (everyone_ready) {
+                server_start_game(&server);
+            }
         }
         // TCP connections
+        restart:
         for (size_t i = 0; i < server.client_num; i++) {
             if (server.clients[i].client_tcp_buffer.dead) {
                 server_disconnect(&server, i);
+                goto restart; // another one goto is not so bad i guess
             }
             char *message;
             if ((message = protocol_tcp_buffer_get_message(&server.clients[i].client_tcp_buffer)) != NULL) {
@@ -201,7 +215,7 @@ int main() {
                     break;
                 }
                 case CSET_READY:
-                    printf("event: ready\n");
+                    server.clients[id].ready = event.ready.ready;
                     break;
                 case CSET_CHANGE_DIR:
                     if (0 <= id && id < (ssize_t) server.client_num) {

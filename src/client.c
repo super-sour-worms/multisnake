@@ -155,7 +155,17 @@ struct App {
         struct AppConnecting {
             int tcp_socket, udp_socket;
             struct sockaddr_in addr;
+            char server_name[32];
         } connecting;
+        struct AppLobby {
+            int udp_socket;
+            struct TCPBuffer tcp_buffer;
+            struct sockaddr_in server_addr;
+            size_t self_id, clients_num;
+            bool self_ready, *clients_ready;
+            char server_name[32], *client_names[32];
+            Vector2 scroll;
+        } lobby;
         struct AppMultiplayer {
             struct History history;
             uint16_t tick;
@@ -249,6 +259,8 @@ void app_server_search(struct App *self) {
             Vector2 offset = {view.x + self->server_search.scroll.x + 4, view.y + self->server_search.scroll.y + 4};
             for (size_t i = 0; i < self->server_search.server_counter; i++) {
                 if (GuiButton((Rectangle) {offset.x, offset.y + (34 * i), 128, 32}, "#131#connect")) {
+                    char serv_name_buf[32];
+                    memcpy(serv_name_buf, self->server_search.servers[i].name, 32);
                     free(self->server_search.servers);
                     struct sockaddr_in address = self->server_search.servers[i].addr;
                     int udp_socket = self->server_search.udp_socket;
@@ -258,6 +270,7 @@ void app_server_search(struct App *self) {
                         .udp_socket = udp_socket,
                         .addr = address,
                     };
+                    memcpy(self->connecting.server_name, serv_name_buf, 32);
                     socks_udp_disallow_broadcast(self->connecting.udp_socket);
                     break;
                 }
@@ -274,10 +287,9 @@ void app_server_search(struct App *self) {
 }
 
 void app_connecting(struct App *self) {
-    int half_width = GetScreenWidth() / 2, half_height = GetScreenHeight() / 2;
     BeginDrawing();
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
-        gui_draw_centred_text("connecting...", half_width, half_height, 40, GRAY);
+        gui_draw_centred_text("connecting...", GetScreenWidth() / 2, GetScreenHeight() / 2, 40, GRAY);
     EndDrawing();
 
     struct sockaddr_in udp_addr;
@@ -293,19 +305,26 @@ void app_connecting(struct App *self) {
     int tcp_socket = self->connecting.tcp_socket, udp_socket = self->connecting.udp_socket;
     socks_set_nonblocking(tcp_socket);
     struct sockaddr_in serv_addr = self->connecting.addr;
-    self->state = AS_MULTIPLAYER;
-    self->multiplayer = (struct AppMultiplayer) {
-        .self_id = 0, // TODO Replace magic
-        .last_update_time = GetTime(),
-        .history = protocol_history_new(),
-        .tcp_buffer = protocol_tcp_buffer_new(tcp_socket),
-        .udp_socket = udp_socket,
-        .serv_addr = serv_addr,
-    };
     struct StCEvent event;
     for (int i = 0; i < 1000; i++) {
-        if (protocol_stc_recieve_event(self->multiplayer.udp_socket, &event)) {
+        if (protocol_stc_recieve_event(udp_socket, &event)) {
             if (event.type == SCET_ACCEPT) {
+                char serv_name_buf[32];
+                memcpy(serv_name_buf, self->connecting.server_name, 32);
+                self->state = AS_LOBBY;
+                self->lobby = (struct AppLobby) {
+                    .udp_socket = udp_socket,
+                    .tcp_buffer = protocol_tcp_buffer_new(tcp_socket),
+                    .server_addr = serv_addr,
+                    .self_id = event.accept.id,
+                    .clients_num = 0,
+                    .self_ready = false,
+                    .clients_ready = malloc(0),
+                    .client_names = malloc(0),
+                    .scroll = {0, 0},
+                };
+                memcpy(self->lobby.server_name, serv_name_buf, 32);
+                printf("handshake success\n");
                 return; // Success
             }
         } else {
@@ -324,6 +343,49 @@ void app_connecting(struct App *self) {
         .scroll = {0, 0},
     };
     socks_udp_allow_broadcast(self->server_search.udp_socket);
+}
+
+void app_lobby(struct App *self) {
+    int width = GetScreenWidth(), height = GetScreenHeight(), half_width = width / 2, half_height = height / 2;
+    BeginDrawing();
+        ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
+        // gui_draw_centred_text("lobby", half_width, half_height, 40, GRAY);
+        Rectangle view;
+        GuiScrollPanel((Rectangle) {0, 0, width, height - 36}, self->lobby.server_name,
+                       (Rectangle) {0, 0, width - 2, 32 * self->lobby.clients_num + 8},
+                       &self->lobby.scroll, &view);
+        if (GuiButton((Rectangle) {half_width + 2, height - 34, half_width - 4, 32},
+                      self->lobby.self_ready ? "READY" : "not ready")) {
+            self->lobby.self_ready = !self->lobby.self_ready;
+            struct CtSEvent event = {
+                .type = CSET_READY,
+                .ready.ready = self->lobby.self_ready,
+            };
+            protocol_cts_send_event(self->lobby.udp_socket, self->lobby.server_addr, event);
+        }
+        GuiSetStyle(BUTTON, TEXT_SIZE, 40);
+    EndDrawing();
+    char *message;
+    if ((message = protocol_tcp_buffer_get_message(&self->lobby.tcp_buffer)) != NULL) {
+        // TODO tcp lobby sync
+        self->state = AS_MULTIPLAYER;
+        self->multiplayer = (struct AppMultiplayer) {
+            .self_id = self->lobby.self_id,
+            .last_update_time = GetTime(),
+            .history = protocol_history_new(),
+            .tcp_buffer = self->lobby.tcp_buffer,
+            .udp_socket = self->lobby.udp_socket,
+            .serv_addr = self->lobby.server_addr,
+        };
+        protocol_recieve_state(message, &self->multiplayer.history.state);
+    }
+    struct StCEvent event;
+    if (protocol_stc_recieve_event(self->lobby.udp_socket, &event)) {
+        if (event.type == SCET_READY) {
+            
+        }
+    }
+    // self->state = AS_MULTIPLAYER;
 }
 
 void app_draw_game(struct SnakeGame *game) {
@@ -426,6 +488,9 @@ int main() {
                 }
                 break;
             }
+            case AS_LOBBY:
+                app_lobby(&app);
+                break;
             case AS_MULTIPLAYER: {
                 enum Dir keyboard_dir;
                 struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
