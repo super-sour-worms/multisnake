@@ -218,6 +218,7 @@ int main() {
                 server.server_game.is_game_going = false;
                 snakegame_destroy(&server.server_game.game);
                 printf("lost all clients, stopping game\n");
+                continue;
             }
             server_update_game(&server);
             if (server.server_game.game.tick % 5 == 0) {

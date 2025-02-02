@@ -262,7 +262,7 @@ ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
     if (sent_len != (ssize_t) data_len) {
         #if PLATFORM == PLATFORM_UNIX
             perror("socks.c: socks_tcp_send(): failed to send data");
-            if (errno == EPIPE) {
+            if (errno == EPIPE || errno == ECONNRESET) {
                 return -1;
             }
         #else
@@ -286,7 +286,7 @@ ssize_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
         #if PLATFORM == PLATFORM_UNIX
             if (errno == EAGAIN) {
                 return 0;
-            } else if (errno == EPIPE) {
+            } else if (errno == EPIPE || errno == ECONNRESET) {
                 perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
                 return -2;
             } else {
