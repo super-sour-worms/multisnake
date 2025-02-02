@@ -10,12 +10,6 @@
 #include "network/protocol-tcp.c"
 
 
-struct Client {
-    struct TCPBuffer client_tcp_buffer;
-    struct sockaddr_in client_udp_addr;
-    bool ready;
-};
-
 struct ServerSideGame {
     struct SnakeGame game;
     double update_time, sync_time, tick_sync_time;
@@ -25,8 +19,9 @@ struct ServerSideGame {
 struct Server {
     char name[32];
     int tcp_socket, udp_socket;
+    double lobby_update_time;
     size_t client_num;
-    struct Client *clients;
+    struct ServerClient *clients;
     struct ServerSideGame server_game;
 };
 
@@ -58,7 +53,7 @@ ssize_t match_tcp_to_id(const struct Server *server, int sock) {
 
 bool server_accept_connection(struct Server *server, struct Connection *conn) {
     socks_set_nonblocking(conn->handle);
-    struct Client client = {
+    struct ServerClient client = {
         .client_tcp_buffer = protocol_tcp_buffer_new(conn->handle),
         .client_udp_addr = conn->addr,
         .ready = false,
@@ -68,17 +63,24 @@ bool server_accept_connection(struct Server *server, struct Connection *conn) {
         if ((message = protocol_tcp_buffer_get_message(&client.client_tcp_buffer)) != NULL) {
             sscanf(message, "udp_port=%hu\n", &client.client_udp_addr.sin_port);
             client.client_udp_addr.sin_port = htons(client.client_udp_addr.sin_port);
-            server->client_num += 1;
-            server->clients = realloc(server->clients, server->client_num * sizeof(struct Client));
-            server->clients[server->client_num - 1] = client;
-            struct StCEvent event = {
+            struct StCEvent accept_event = {
                 .type = SCET_ACCEPT,
                 .accept.id = server->client_num - 1,
             };
-            if (protocol_stc_send_event(server->udp_socket, client.client_udp_addr, event)) {
+            if (protocol_stc_send_event(server->udp_socket, client.client_udp_addr, accept_event)) {
+                struct StCEvent connected_event = {
+                    .type = SCET_CONNECTED,
+                    .connected.name = "player name placeholder",
+                    .connected.id = accept_event.accept.id,
+                };
+                for (size_t j = 0; j < server->client_num; j++) {
+                    protocol_stc_send_event(server->udp_socket, server->clients[j].client_udp_addr, connected_event);
+                }
+                server->client_num += 1;
+                server->clients = realloc(server->clients, server->client_num * sizeof(struct ServerClient));
+                server->clients[server->client_num - 1] = client;
                 return true;
             } else {
-                printf("failed to send accept\n");
                 break;
             }
         } else {
@@ -99,7 +101,7 @@ bool server_disconnect(struct Server *server, size_t id) {
     for (size_t i = id; i < server->client_num; i++) {
         server->clients[i] = server->clients[i + 1];
     }
-    server->clients = realloc(server->clients, server->client_num * sizeof(struct Client));
+    server->clients = realloc(server->clients, server->client_num * sizeof(struct ServerClient));
     return true;
 }
 
@@ -180,6 +182,15 @@ int main() {
             server_accept_connection(&server, &conn);
         }
         if (!server.server_game.is_game_going) {
+            if (get_time() - server.lobby_update_time >= TARGET_SYNC_TIME) {
+                for (size_t i = 0; i < server.client_num; i++) {
+                    if (!protocol_send_lobby_state(server.client_num, server.clients,
+                                                   server.clients[i].client_tcp_buffer.sock)) {
+                        server_disconnect(&server, i);
+                    }
+                }
+                server.server_game.sync_time = get_time();
+            }
             bool everyone_ready = server.client_num != 0 ? true : false;
             for (size_t i = 0; i < server.client_num; i++) {
                 if (!server.clients[i].ready) {
@@ -216,6 +227,16 @@ int main() {
                 }
                 case CSET_READY:
                     server.clients[id].ready = event.ready.ready;
+                    struct StCEvent resp_event = {
+                        .type = SCET_READY,
+                        .ready.ready = event.ready.ready,
+                        .ready.id = id,
+                    };
+                    for (size_t i = 0; i < server.client_num; i++) {
+                        if ((size_t) id != i) {
+                            protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, resp_event);
+                        }
+                    }
                     break;
                 case CSET_CHANGE_DIR:
                     if (0 <= id && id < (ssize_t) server.client_num) {
@@ -265,7 +286,7 @@ int main() {
                     protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, event);
                 }
             }
-            server.server_game.update_time = get_time();
+            server.server_game.tick_sync_time = get_time();
         }
         if (server.server_game.is_game_going && get_time() - server.server_game.sync_time >= TARGET_SYNC_TIME) {
             for (size_t i = 0; i < server.client_num; i++) {

@@ -83,7 +83,37 @@ char *protocol_tcp_buffer_get_message(struct TCPBuffer *buf) {
     return NULL;
 }
 
-bool protocol_send_state(struct SnakeGame *game, int tcp_socket) {
+// ServerClient structure here
+
+struct ServerClient {
+    struct TCPBuffer client_tcp_buffer;
+    struct sockaddr_in client_udp_addr;
+    bool ready;
+};
+
+bool protocol_send_lobby_state(size_t client_num, const struct ServerClient *clients, int tcp_socket) {
+    char buffer[2048];
+    sprintf(buffer, "clients_num=%zu\nclient_names=[\n", client_num);
+    for (size_t i = 0; i < client_num; i++) {
+        sprintf(buffer + strlen(buffer), "%s\n", "player name placeholder");
+    }
+    sprintf(buffer + strlen(buffer), "]\nclients_ready=[\n");
+    for (size_t i = 0; i < client_num; i++) {
+        sprintf(buffer + strlen(buffer), "%d\n", clients[i].ready);
+    }
+    sprintf(buffer + strlen(buffer), "]\n");
+    int result = socks_tcp_send(tcp_socket, buffer, strlen(buffer) + 1);
+    if (result == -1) {
+        fprintf(stderr, "protocol-tcp.c: server_send_gamestate(): client disconnected\n");
+        return false;
+    }
+    if (result != 1) {
+        fprintf(stderr, "protocol-tcp.c: server_send_gamestate(): failed to send buffer\n");
+    }
+    return true;
+}
+
+bool protocol_send_state(const struct SnakeGame *game, int tcp_socket) {
     char buffer[2048];
     sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_num=%zu\nsnakes=[\n", game->tick, game->world_size.x,
             game->world_size.y, game->snake_num);
@@ -174,4 +204,3 @@ bool protocol_recieve_state(const char *buffer, struct SnakeGame *game) {
     sscanf(bufpos, "]\n");
     return true;
 }
-

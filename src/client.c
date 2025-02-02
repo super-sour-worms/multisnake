@@ -129,6 +129,7 @@ enum AppState {
     AS_CONNECTING,
     AS_LOBBY,
     AS_MULTIPLAYER,
+    AS_RESULTS,
     AS_EXIT,
 };
 
@@ -163,7 +164,7 @@ struct App {
             struct sockaddr_in server_addr;
             size_t self_id, clients_num;
             bool self_ready, *clients_ready;
-            char server_name[32], *client_names[32];
+            char server_name[32], *client_names;
             Vector2 scroll;
         } lobby;
         struct AppMultiplayer {
@@ -345,15 +346,50 @@ void app_connecting(struct App *self) {
     socks_udp_allow_broadcast(self->server_search.udp_socket);
 }
 
+bool protocol_recieve_lobby_state(const char *buffer, struct AppLobby *app) {
+    const char *bufpos = buffer;
+    int buf_advance;
+    size_t clients_num_buf;
+    if (sscanf(bufpos, "clients_num=%zu\nclient_names=[\n%n", &clients_num_buf, &buf_advance) != 1) {
+        return false;
+    }
+    bufpos += buf_advance;
+    if (clients_num_buf != app->clients_num) {
+        app->clients_num = clients_num_buf;
+        app->client_names = realloc(app->client_names, clients_num_buf * 32);
+        app->clients_ready = realloc(app->clients_ready, clients_num_buf * sizeof(bool));
+    }
+    for (size_t i = 0; i < app->clients_num; i++) {
+        char *next_line = strstr(bufpos, "\n");
+        memcpy(&app->client_names[i], bufpos, MIN(next_line - bufpos, 32));
+        (&app->client_names[i])[MIN(next_line - bufpos, 31)] = '\n';
+        bufpos = next_line + 1;
+    }
+    sscanf(bufpos, "]\nclients_ready=[\n%n", &buf_advance);
+    bufpos += buf_advance;
+    for (size_t i = 0; i < app->clients_num; i++) {
+        char ready_buf;
+        if (sscanf(bufpos, "%hhu\n%n", &ready_buf, &buf_advance) != 1) {
+            return false;
+        }
+        bufpos += buf_advance;
+        app->self_ready = ready_buf != 0;
+    }
+    sscanf(bufpos, "]\n");
+    return true;
+}
+
 void app_lobby(struct App *self) {
+    // bool *clients_ready;
+    // char server_name[32], *client_names[32];
     int width = GetScreenWidth(), height = GetScreenHeight(), half_width = width / 2, half_height = height / 2;
     BeginDrawing();
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
-        // gui_draw_centred_text("lobby", half_width, half_height, 40, GRAY);
         Rectangle view;
         GuiScrollPanel((Rectangle) {0, 0, width, height - 36}, self->lobby.server_name,
                        (Rectangle) {0, 0, width - 2, 32 * self->lobby.clients_num + 8},
                        &self->lobby.scroll, &view);
+        // GuiSetStyle(BUTTON, TEXT_SIZE, 40);
         if (GuiButton((Rectangle) {half_width + 2, height - 34, half_width - 4, 32},
                       self->lobby.self_ready ? "READY" : "not ready")) {
             self->lobby.self_ready = !self->lobby.self_ready;
@@ -363,29 +399,56 @@ void app_lobby(struct App *self) {
             };
             protocol_cts_send_event(self->lobby.udp_socket, self->lobby.server_addr, event);
         }
-        GuiSetStyle(BUTTON, TEXT_SIZE, 40);
+        int notready_num = 0, ready_num = 0;
+        for (size_t i = 0; i < self->lobby.clients_num; i++) {
+            if (!self->lobby.clients_ready[i]) {
+                GuiLabel(
+                    (Rectangle) {view.x, view.y + self->lobby.scroll.y + notready_num * 36 + 4, view.width / 2, 64},
+                    &self->lobby.client_names[i]
+                );
+                notready_num += 1;
+            } else {
+                GuiLabel((Rectangle) {view.x + view.width / 2, view.y + self->lobby.scroll.y + ready_num * 36 + 4,
+                                      view.width / 2, 64},
+                         &self->lobby.client_names[i]);
+                ready_num += 1;
+            }
+        }
     EndDrawing();
+
     char *message;
     if ((message = protocol_tcp_buffer_get_message(&self->lobby.tcp_buffer)) != NULL) {
-        // TODO tcp lobby sync
-        self->state = AS_MULTIPLAYER;
-        self->multiplayer = (struct AppMultiplayer) {
-            .self_id = self->lobby.self_id,
-            .last_update_time = GetTime(),
-            .history = protocol_history_new(),
-            .tcp_buffer = self->lobby.tcp_buffer,
-            .udp_socket = self->lobby.udp_socket,
-            .serv_addr = self->lobby.server_addr,
-        };
-        protocol_recieve_state(message, &self->multiplayer.history.state);
+        if (!protocol_recieve_lobby_state(message, &self->lobby)) {
+            self->state = AS_MULTIPLAYER;
+            self->multiplayer = (struct AppMultiplayer) {
+                .self_id = self->lobby.self_id,
+                .last_update_time = GetTime(),
+                .history = protocol_history_new(),
+                .tcp_buffer = self->lobby.tcp_buffer,
+                .udp_socket = self->lobby.udp_socket,
+                .serv_addr = self->lobby.server_addr,
+            };
+            protocol_recieve_state(message, &self->multiplayer.history.state);
+        }
     }
     struct StCEvent event;
     if (protocol_stc_recieve_event(self->lobby.udp_socket, &event)) {
-        if (event.type == SCET_READY) {
-            
+        switch (event.type) {
+            case SCET_CONNECTED:
+                self->lobby.client_names = realloc(self->lobby.client_names, (self->lobby.clients_num + 1) * 32);
+                memcpy(&self->lobby.client_names[self->lobby.clients_num * 32], event.connected.name, 32);
+                self->lobby.clients_ready = realloc(self->lobby.clients_ready,
+                                                    (self->lobby.clients_num + 1) * sizeof(bool));
+                self->lobby.clients_ready[self->lobby.clients_num] = false;
+                self->lobby.clients_num += 1;
+                break;
+            case SCET_READY:
+                self->lobby.clients_ready[event.ready.id] = event.ready.ready;
+                break;
+            default:
+                break;
         }
     }
-    // self->state = AS_MULTIPLAYER;
 }
 
 void app_draw_game(struct SnakeGame *game) {
@@ -544,6 +607,7 @@ int main() {
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event)) {
                         switch (event.type) {
                             case SCET_TICK_SYNC:
+                                printf("tick time sync\n");
                                 app.multiplayer.tick = event.sync.tick; // TODO time since tick
                                 app.multiplayer.last_update_time = GetTime();
                                 break;
@@ -556,6 +620,7 @@ int main() {
                                 protocol_history_add_event(&app.multiplayer.history, &event);
                                 break;
                             case SCET_DIED: // TODO aftergame screen
+                                printf("died\n");
                                 protocol_tcp_buffer_destroy(&app.multiplayer.tcp_buffer);
                                 protocol_history_destroy(&app.multiplayer.history);
                                 app.state = AS_SERVER_SEARCH;

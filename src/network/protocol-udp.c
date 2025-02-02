@@ -189,7 +189,8 @@ enum StCEventType {
     SCET_INVALID,        // 0x??
     SCET_IDENTIFICATION, // 0x00
     SCET_ACCEPT,         // 0x01
-    SCET_READY,          // 0x10
+    SCET_CONNECTED,      // 0x10
+    SCET_READY,          // 0x11
     SCET_TICK_SYNC,      // 0x20
     SCET_DIR_CHANGED,    // 0x21
     SCET_APPLE_EATEN,    // 0x22
@@ -206,6 +207,10 @@ struct StCEvent {
         struct StCEventAccept {
             uint8_t id;
         } accept;
+        struct StCEventConnected {
+            char name[32];
+            size_t id;
+        } connected;
         struct StCEventReady {
             bool ready;
             uint8_t id;
@@ -245,11 +250,18 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             data->buf[2] = event.accept.id;
             data->buf_len = 3;
             break;
-        case SCET_READY: // 0x10
+        case SCET_CONNECTED: // 0x10
+            data->buf[1] = 0x10;
+            memcpy(&data->buf[2], event.connected.name, 32);
+            data->buf[33] = '\0';
+            data->buf[34] = event.connected.id;
+            data->buf_len = 35;
+            break;
+        case SCET_READY: // 0x11
             if (event.ready.ready != false && event.ready.ready != true) {
                 return false;
             }
-            data->buf[1] = 0x10;
+            data->buf[1] = 0x11;
             data->buf[2] = event.ready.ready;
             data->buf[3] = event.ready.id;
             data->buf_len = 4;
@@ -309,7 +321,16 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             event->accept.id = packet->data.buf[2];
             event->type = SCET_ACCEPT;
             break;
-        case 0x10: // Ready
+        case 0x10: // Connected
+            if (packet->data.buf_len < 35) {
+                return false;
+            }
+            memcpy(event->connected.name, &packet->data.buf[2], 32);
+            event->connected.name[31] = '\0';
+            event->connected.id = packet->data.buf[34];
+            event->type = SCET_CONNECTED;
+            break;
+        case 0x11: // Ready
             if (packet->data.buf_len < 4) {
                 return false;
             }
