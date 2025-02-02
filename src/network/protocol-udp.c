@@ -143,7 +143,6 @@ bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEven
             }
             event->ready.ready = packet->data.buf[2];
             event->type = CSET_READY;
-            return true;
             break;
         case 0x20: // Change Direction
             if (packet->data.buf_len < 3) {
