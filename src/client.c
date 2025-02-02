@@ -361,7 +361,7 @@ bool protocol_recieve_lobby_state(const char *buffer, struct AppLobby *app) {
     for (size_t i = 0; i < app->clients_num; i++) {
         char *next_line = strstr(bufpos, "\n");
         memcpy(&app->client_names[i], bufpos, MIN(next_line - bufpos, 32));
-        (&app->client_names[i])[MIN(next_line - bufpos, 31)] = '\n';
+        (&app->client_names[i])[MIN(next_line - bufpos, 31)] = '\0';
         bufpos = next_line + 1;
     }
     sscanf(bufpos, "]\nclients_ready=[\n%n", &buf_advance);
