@@ -1,7 +1,7 @@
 #define SERVER_BACKLOG 16
-#define TARGET_SYNC_FREQUENCY 4.
-#define TARGET_TICK_SYNC_TIME 15
+#define TARGET_SYNC_FREQUENCY 2.
 #define TARGET_SYNC_TIME 1 / TARGET_SYNC_FREQUENCY
+#define TARGET_TICK_SYNC_TIME 15
 
 #include <time.h>
 #include "network/socks.c"
@@ -138,7 +138,7 @@ void server_update_game(struct Server *server) {
         game->snakes[i].prev_dir = game->snakes[i].dir;
     }
     for (size_t i = 0; i < server->client_num; i++) {
-        if (snake_is_eating_itself(&game->snakes[0]) || snake_is_eating_wall(&game->snakes[0], game->world_size)) {
+        if (snake_is_eating_itself(&game->snakes[i]) || snake_is_eating_wall(&game->snakes[i], game->world_size)) {
             server->server_game.game.snakes[i].died = true;
             struct StCEvent event = {
                 .type = SCET_DIED,
@@ -189,7 +189,7 @@ int main() {
                         server_disconnect(&server, i);
                     }
                 }
-                server.server_game.sync_time = get_time();
+                server.lobby_update_time = get_time();
             }
             bool everyone_ready = server.client_num != 0 ? true : false;
             for (size_t i = 0; i < server.client_num; i++) {
@@ -285,8 +285,9 @@ int main() {
                 for (size_t i = 0; i < server.client_num; i++) {
                     protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, event);
                 }
+                server.server_game.tick_sync_time = get_time();
             }
-            server.server_game.tick_sync_time = get_time();
+            server.server_game.update_time = get_time();
         }
         if (server.server_game.is_game_going && get_time() - server.server_game.sync_time >= TARGET_SYNC_TIME) {
             for (size_t i = 0; i < server.client_num; i++) {
