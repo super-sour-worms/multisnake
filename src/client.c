@@ -345,6 +345,7 @@ void app_connecting(struct App *self) {
 }
 
 bool protocol_recieve_lobby_state(const char *buffer, struct AppLobby *app) {
+    // commit to make activity checkbox for today more bluer
     const char *bufpos = buffer;
     int buf_advance;
     size_t clients_num_buf;
