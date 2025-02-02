@@ -129,7 +129,6 @@ enum AppState {
     AS_CONNECTING,
     AS_LOBBY,
     AS_MULTIPLAYER,
-    AS_RESULTS,
     AS_EXIT,
 };
 
@@ -555,15 +554,12 @@ int main() {
                 break;
             case AS_MULTIPLAYER: {
                 enum Dir keyboard_dir;
-                struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
-                                                                                  app.multiplayer.tick);
-                if (get_keyboard_dir(&keyboard_dir)
-                    && snake_update_dir(&predicted_game.snakes[app.multiplayer.self_id], keyboard_dir)) {
+                if (get_keyboard_dir(&keyboard_dir)) {
                     struct CtSEvent server_event = {
                         .type = CSET_CHANGE_DIR,
-                        .change_dir.dir = predicted_game.snakes[app.multiplayer.self_id].dir,
+                        .change_dir.dir = keyboard_dir,
                     };
-                    protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, server_event);
+                   protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, server_event);
                     struct StCEvent event = {
                         .type = SCET_DIR_CHANGED,
                         .dir_changed.dir = server_event.change_dir.dir,
@@ -572,7 +568,6 @@ int main() {
                     };
                     protocol_history_add_event(&app.multiplayer.history, &event);
                 }
-                snakegame_destroy(&predicted_game);
                 if (GetTime() - app.multiplayer.last_update_time >= TARGET_UPDATE_TIME) {
                     if (app.multiplayer.tick % 5 == 0) {
                         printf("client tick: %d\n", app.multiplayer.tick);
