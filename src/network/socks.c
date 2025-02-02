@@ -15,6 +15,7 @@
     #include <fcntl.h>
     #include <errno.h>
 #else
+    #include <stdint.h>
     // i will never support windows i will never support windows i will never support windows i will never support win
     #define NOGDICAPMASKS
     #define NOVIRTUALKEYCODES
