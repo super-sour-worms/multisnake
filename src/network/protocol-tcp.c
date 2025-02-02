@@ -129,7 +129,6 @@ bool protocol_recieve_state(const char *buffer, struct SnakeGame *game) {
         printf("realloc snakes\n");
         for (size_t i = game->snake_num; i < buf_snake_num; i++) {
             game->snakes[i] = snake_new();
-            printf("init snake with pos: %p\n", game->snakes[i].pos);
         }
     }
     game->snake_num = buf_snake_num;
