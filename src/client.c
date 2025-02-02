@@ -345,7 +345,6 @@ void app_connecting(struct App *self) {
 }
 
 bool protocol_recieve_lobby_state(const char *buffer, struct AppLobby *app) {
-    // commit to make activity checkbox for today more bluer
     const char *bufpos = buffer;
     int buf_advance;
     size_t clients_num_buf;
@@ -389,6 +388,21 @@ void app_lobby(struct App *self) {
                        (Rectangle) {0, 0, width - 2, 32 * self->lobby.clients_num + 8},
                        &self->lobby.scroll, &view);
         // GuiSetStyle(BUTTON, TEXT_SIZE, 40);
+        if (GuiButton((Rectangle) {2, height - 34, half_width - 4, 32}, "disconnect")) {
+            free(self->lobby.client_names);
+            free(self->lobby.clients_ready);
+            socks_tcp_destroy(self->lobby.tcp_buffer.sock);
+            socks_udp_destroy(self->lobby.udp_socket);
+            self->state = AS_SERVER_SEARCH;
+            self->server_search = (struct AppServerSearch) {
+                .udp_socket = 0,
+                .server_counter = 0,
+                .servers = malloc(0),
+                .last_broadcast = 0,
+                .scroll = {0, 0},
+            };
+            return;
+        }
         if (GuiButton((Rectangle) {half_width + 2, height - 34, half_width - 4, 32},
                       self->lobby.clients_ready[self->lobby.self_id] ? "READY" : "not ready")) {
             self->lobby.clients_ready[self->lobby.self_id] = !self->lobby.clients_ready[self->lobby.self_id];
@@ -418,6 +432,8 @@ void app_lobby(struct App *self) {
     char *message;
     if ((message = protocol_tcp_buffer_get_message(&self->lobby.tcp_buffer)) != NULL) {
         if (!protocol_recieve_lobby_state(message, &self->lobby)) {
+            free(self->lobby.client_names);
+            free(self->lobby.clients_ready);
             self->state = AS_MULTIPLAYER;
             self->multiplayer = (struct AppMultiplayer) {
                 .self_id = self->lobby.self_id,
