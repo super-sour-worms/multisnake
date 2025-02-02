@@ -123,6 +123,7 @@ void server_update_game(struct Server *server) {
     }
     for (size_t i = 0; i < server->client_num; i++) {
         if (snake_is_eating_itself(&game->snakes[0]) || snake_is_eating_wall(&game->snakes[0], game->world_size)) {
+            server->server_game.game.snakes[i].died = true;
             struct StCEvent event = {
                 .type = SCET_DIED,
                 .died.snake_id = i,
@@ -214,7 +215,13 @@ int main() {
         }
         // Update game state
         if (server.server_game.is_game_going && get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
-            if (server.client_num == 0) {
+            bool everyone_is_dead = true;
+            for (size_t i = 0; i < server.client_num; i++) {
+                if (!server.server_game.game.snakes[i].died) {
+                    everyone_is_dead = false;
+                }
+            }
+            if (everyone_is_dead || server.client_num == 0) {
                 server.server_game.is_game_going = false;
                 snakegame_destroy(&server.server_game.game);
                 printf("lost all clients, stopping game\n");

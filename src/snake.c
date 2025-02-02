@@ -4,6 +4,7 @@ static const double TARGET_UPDATE_TIME = 1 / TARGET_UPDATE_FREQ;
 
 #include <stdlib.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 
 #define MIN(a, b) (a < b ? a : b)
@@ -30,6 +31,7 @@ int vec2i16_eq(Vec2i16 *a, Vec2i16 *b) {
 // Snake
 struct Snake {
     size_t len, capacity;
+    bool died;
     Vec2i16 *pos;
     enum Dir dir, prev_dir;
 };
@@ -38,6 +40,7 @@ struct Snake snake_new() {
     return (struct Snake) {
         .len = 0,
         .capacity = 64,
+        .died = false,
         .pos = malloc(64 * sizeof(Vec2i16)),
     };
 }

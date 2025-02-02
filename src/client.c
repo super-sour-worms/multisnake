@@ -459,6 +459,8 @@ int main() {
                     app.multiplayer.last_update_time = GetTime();
                 } else {
                     if (app.multiplayer.tcp_buffer.dead) {
+                        protocol_tcp_buffer_destroy(&app.multiplayer.tcp_buffer);
+                        protocol_history_destroy(&app.multiplayer.history);
                         app.state = AS_SERVER_SEARCH;
                         app.server_search = (struct AppServerSearch) {
                             .udp_socket = app.multiplayer.udp_socket,
@@ -490,6 +492,8 @@ int main() {
                                 protocol_history_add_event(&app.multiplayer.history, &event);
                                 break;
                             case SCET_DIED: // TODO aftergame screen
+                                protocol_tcp_buffer_destroy(&app.multiplayer.tcp_buffer);
+                                protocol_history_destroy(&app.multiplayer.history);
                                 app.state = AS_SERVER_SEARCH;
                                 app.server_search = (struct AppServerSearch) {
                                     .udp_socket = app.multiplayer.udp_socket,
