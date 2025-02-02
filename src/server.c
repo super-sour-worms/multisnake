@@ -169,6 +169,9 @@ int main() {
         }
         // TCP connections
         for (size_t i = 0; i < server.client_num; i++) {
+            if (server.clients[i].client_tcp_buffer.dead) {
+                server_disconnect(&server, i);
+            }
             char *message;
             if ((message = protocol_tcp_buffer_get_message(&server.clients[i].client_tcp_buffer)) != NULL) {
                 printf("message: \"%s\n\"", message);
@@ -211,6 +214,11 @@ int main() {
         }
         // Update game state
         if (server.server_game.is_game_going && get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
+            if (server.client_num == 0) {
+                server.server_game.is_game_going = false;
+                snakegame_destroy(&server.server_game.game);
+                printf("lost all clients, stopping game\n");
+            }
             server_update_game(&server);
             if (server.server_game.game.tick % 5 == 0) {
                 printf("server tick: %d\n", server.server_game.game.tick);
@@ -235,7 +243,7 @@ int main() {
             server.server_game.sync_time = get_time();
         }
         if (server.server_game.is_game_going) {
-            usleep(5 * 1000);
+            usleep(10 * 1000);
         } else {
             usleep(100 * 1000);
         }

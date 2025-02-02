@@ -7,21 +7,22 @@
 
 struct TCPBuffer {
     int sock;
-    char *start;
-    char *read_pos;
-    char *write_pos;
+    bool dead;
+    char *start, *read_pos, *write_pos;
     size_t capacity;
 };
 
 struct TCPBuffer protocol_tcp_buffer_new(int sock) {
     struct TCPBuffer buf;
+    buf.sock = sock;
+    buf.dead = false;
     buf.capacity = 0;
     buf.start = buf.read_pos = buf.write_pos = malloc(buf.capacity);
-    buf.sock = sock;
     return buf;
 }
 
 void protocol_tcp_buffer_destroy(struct TCPBuffer *buf) {
+    buf->dead = true;
     free(buf->start);
     socks_tcp_destroy(buf->sock);
 }
@@ -32,11 +33,12 @@ void protocol_tcp_buffer_realloc(struct TCPBuffer *buf, size_t size) {
     free(buf->start);
     ptrdiff_t write_advance = (intptr_t) buf->write_pos - (intptr_t) buf->read_pos;
     *buf = (struct TCPBuffer) {
+        .sock = buf->sock,
+        .dead = false,
+        .capacity = size,
         .start = new_start,
         .read_pos = new_start,
         .write_pos = (char *) ((intptr_t) new_start + write_advance),
-        .capacity = size,
-        .sock = buf->sock,
     };
 }
 
@@ -54,8 +56,13 @@ bool protocol_tcp_buffer_recieve_data(struct TCPBuffer *buf) {
     while ((bytes_read = socks_tcp_recieve(buf->sock, temp_buf, sizeof(temp_buf))) > 0) {
         protocol_tcp_buffer_write(buf, temp_buf, bytes_read);
     }
+    if (bytes_read == -2) {
+        fprintf(stderr, "protocol-tcp.c: peer disconnected, destroying buffer\n");
+        protocol_tcp_buffer_destroy(buf);
+        return false;
+    }
     if (bytes_read == -1) {
-        fprintf(stderr, "protocol.c: protocol_tcp_buffer_recieve_data(): failed to update buffer data\n");
+        fprintf(stderr, "protocol-tcp.c: protocol_tcp_buffer_recieve_data(): failed to update buffer data\n");
         return false;
     } else {
         return true;
@@ -97,11 +104,11 @@ bool protocol_send_state(struct SnakeGame *game, int tcp_socket) {
     sprintf(buffer + strlen(buffer), "]\n");
     int result = socks_tcp_send(tcp_socket, buffer, strlen(buffer) + 1);
     if (result == -1) {
-        fprintf(stderr, "server.c: server_send_gamestate(): client disconnected\n");
+        fprintf(stderr, "protocol-tcp.c: server_send_gamestate(): client disconnected\n");
         return false;
     }
     if (result != 1) {
-        fprintf(stderr, "server.c: server_send_gamestate(): failed to send buffer\n");
+        fprintf(stderr, "protocol-tcp.c: server_send_gamestate(): failed to send buffer\n");
     }
     return true;
 }

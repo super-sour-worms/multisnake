@@ -305,7 +305,7 @@ void app_connecting(struct App *self) {
     char *message;
     for (int i = 0; i < 1000; i++) {
         if ((message = protocol_tcp_buffer_get_message(&self->multiplayer.tcp_buffer)) != NULL) {
-            if (protocol_recieve_state(message, &self->multiplayer.history.state) != 1) {
+            if (!protocol_recieve_state(message, &self->multiplayer.history.state)) {
                 fprintf(stderr, "failed to sync game state\n");
             }
             return; // Success
@@ -314,15 +314,17 @@ void app_connecting(struct App *self) {
         }
     }
     fail:
-    socks_udp_destroy(self->connecting.tcp_socket);
+    fprintf(stderr, "connection failed\n");
+    socks_tcp_destroy(self->multiplayer.tcp_buffer.sock);
     self->state = AS_SERVER_SEARCH;
     self->server_search = (struct AppServerSearch) {
-        .udp_socket = self->connecting.udp_socket,
+        .udp_socket = self->multiplayer.udp_socket,
         .server_counter = 0,
         .servers = malloc(0),
         .last_broadcast = 0,
         .scroll = {0, 0},
     };
+    socks_udp_allow_broadcast(self->server_search.udp_socket);
 }
 
 void app_draw_game(struct SnakeGame *game) {
@@ -456,6 +458,18 @@ int main() {
                     app.multiplayer.tick += 1;
                     app.multiplayer.last_update_time = GetTime();
                 } else {
+                    if (app.multiplayer.tcp_buffer.dead) {
+                        app.state = AS_SERVER_SEARCH;
+                        app.server_search = (struct AppServerSearch) {
+                            .udp_socket = app.multiplayer.udp_socket,
+                            .server_counter = 0,
+                            .servers = malloc(0),
+                            .last_broadcast = 0,
+                            .scroll = {0, 0},
+                        };
+                        socks_udp_allow_broadcast(app.server_search.udp_socket);
+                        continue;
+                    }
                     char *message;
                     while ((message = protocol_tcp_buffer_get_message(&app.multiplayer.tcp_buffer)) != NULL) {
                         protocol_recieve_state(message, &app.multiplayer.history.state);
@@ -475,8 +489,17 @@ int main() {
                             case SCET_APPLE_EATEN:
                                 protocol_history_add_event(&app.multiplayer.history, &event);
                                 break;
-                            case SCET_DIED:
-                                printf("died\n");
+                            case SCET_DIED: // TODO aftergame screen
+                                app.state = AS_SERVER_SEARCH;
+                                app.server_search = (struct AppServerSearch) {
+                                    .udp_socket = app.multiplayer.udp_socket,
+                                    .server_counter = 0,
+                                    .servers = malloc(0),
+                                    .last_broadcast = 0,
+                                    .scroll = {0, 0},
+                                };
+                                socks_udp_allow_broadcast(app.server_search.udp_socket);
+                                continue;
                                 break;
                             default:
                                 printf("invalid event\n");

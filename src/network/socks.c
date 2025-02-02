@@ -254,11 +254,15 @@ int socks_tcp_client_new(const struct sockaddr_in address) {
 }
 
 ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
-    ssize_t sent_len = send(handle, data, data_len, 0);
+    #if PLATFORM == PLATFORM_UNIX
+        ssize_t sent_len = send(handle, data, data_len, MSG_NOSIGNAL);
+    #else
+        ssize_t sent_len = send(handle, data, data_len, 0); // TODO test this on windows
+    #endif
     if (sent_len != (ssize_t) data_len) {
         #if PLATFORM == PLATFORM_UNIX
             perror("socks.c: socks_tcp_send(): failed to send data");
-            if (errno == ECONNRESET) {
+            if (errno == EPIPE) {
                 return -1;
             }
         #else
@@ -273,12 +277,16 @@ ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
 }
 
 ssize_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
-    ssize_t read_len = recv(handle, data, buf_size, 0);
+    #if PLATFORM == PLATFORM_UNIX
+        ssize_t read_len = recv(handle, data, buf_size, MSG_NOSIGNAL);
+    #else
+        ssize_t read_len = recv(handle, data, buf_size, 0);
+    #endif
     if (read_len == -1) {
         #if PLATFORM == PLATFORM_UNIX
             if (errno == EAGAIN) {
                 return 0;
-            } else if (errno == ECONNRESET) {
+            } else if (errno == EPIPE) {
                 perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
                 return -2;
             } else {
