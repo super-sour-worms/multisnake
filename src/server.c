@@ -62,18 +62,29 @@ bool server_accept_connection(struct Server *server, struct Connection *conn) {
         .client_udp_addr = conn->addr,
     };
     char *message;
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 50; i++) {
         if ((message = protocol_tcp_buffer_get_message(&client.client_tcp_buffer)) != NULL) {
             sscanf(message, "udp_port=%hu\n", &client.client_udp_addr.sin_port);
             client.client_udp_addr.sin_port = htons(client.client_udp_addr.sin_port);
             server->client_num += 1;
             server->clients = realloc(server->clients, server->client_num * sizeof(struct Client));
             server->clients[server->client_num - 1] = client;
-            return true;
+            struct StCEvent event = {
+                .type = SCET_ACCEPT,
+                .accept.id = server->client_num - 1,
+            };
+            if (protocol_stc_send_event(server->udp_socket, client.client_udp_addr, event)) {
+                return true;
+            } else {
+                printf("failed to send accept\n");
+                break;
+            }
         } else {
             usleep(1000);
         }
     }
+    printf("handshake failed\n");
+    protocol_tcp_buffer_destroy(&client.client_tcp_buffer);
     return false;
 }
 

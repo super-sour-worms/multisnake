@@ -127,6 +127,7 @@ enum AppState {
     AS_GAMEOVER,
     AS_SERVER_SEARCH,
     AS_CONNECTING,
+    AS_LOBBY,
     AS_MULTIPLAYER,
     AS_EXIT,
 };
@@ -301,13 +302,12 @@ void app_connecting(struct App *self) {
         .udp_socket = udp_socket,
         .serv_addr = serv_addr,
     };
-    char *message;
+    struct StCEvent event;
     for (int i = 0; i < 1000; i++) {
-        if ((message = protocol_tcp_buffer_get_message(&self->multiplayer.tcp_buffer)) != NULL) {
-            if (!protocol_recieve_state(message, &self->multiplayer.history.state)) {
-                fprintf(stderr, "failed to sync game state\n");
+        if (protocol_stc_recieve_event(self->multiplayer.udp_socket, &event)) {
+            if (event.type == SCET_ACCEPT) {
+                return; // Success
             }
-            return; // Success
         } else {
             usleep(1000);
         }

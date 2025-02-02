@@ -189,6 +189,7 @@ bool protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
 enum StCEventType {
     SCET_INVALID,        // 0x??
     SCET_IDENTIFICATION, // 0x00
+    SCET_ACCEPT,         // 0x01
     SCET_READY,          // 0x10
     SCET_TICK_SYNC,      // 0x20
     SCET_DIR_CHANGED,    // 0x21
@@ -203,6 +204,9 @@ struct StCEvent {
         struct StCEventIdentification {
             char name[32];
         } identification;
+        struct StCEventAccept {
+            uint8_t id;
+        } accept;
         struct StCEventReady {
             bool ready;
             uint8_t id;
@@ -236,6 +240,11 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             memcpy(&data->buf[2], event.identification.name, 32);
             data->buf[33] = '\0';
             data->buf_len = 34;
+            break;
+        case SCET_ACCEPT: // 0x01
+            data->buf[1] = 0x01;
+            data->buf[2] = event.accept.id;
+            data->buf_len = 3;
             break;
         case SCET_READY: // 0x10
             if (event.ready.ready != false && event.ready.ready != true) {
@@ -293,6 +302,13 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             memcpy(event->identification.name, &packet->data.buf[2], 32);
             event->identification.name[31] = '\0';
             event->type = SCET_IDENTIFICATION;
+            break;
+        case 0x01: // Accept
+            if (packet->data.buf_len < 3) {
+                return false;
+            }
+            event->accept.id = packet->data.buf[2];
+            event->type = SCET_ACCEPT;
             break;
         case 0x10: // Ready
             if (packet->data.buf_len < 4) {
