@@ -601,7 +601,11 @@ int main() {
                     }
                     char *message;
                     while ((message = protocol_tcp_buffer_get_message(&app.multiplayer.tcp_buffer)) != NULL) {
-                        protocol_recieve_state(message, &app.multiplayer.history.state);
+                        if (protocol_recieve_state(message, &app.multiplayer.history.state)) {
+                            printf("state sync\n");
+                        } else {
+                            printf("failed state sync\n");
+                        }
                     }
                     struct StCEvent event;
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event)) {

@@ -240,7 +240,7 @@ int main() {
                     break;
                 case CSET_CHANGE_DIR:
                     if (0 <= id && id < (ssize_t) server.client_num) {
-                        server.server_game.game.snakes[id].dir = event.change_dir.dir;
+                        snake_update_dir(&server.server_game.game.snakes[id], event.change_dir.dir);
                         struct StCEvent resp_event = {
                             .type = SCET_DIR_CHANGED,
                             .dir_changed = {
@@ -261,6 +261,16 @@ int main() {
         }
         // Update game state
         if (server.server_game.is_game_going && get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
+            if (get_time() - server.server_game.tick_sync_time >= TARGET_TICK_SYNC_TIME) {
+                struct StCEvent event = {
+                    .type = SCET_TICK_SYNC,
+                    .sync.tick = server.server_game.game.tick,
+                };
+                for (size_t i = 0; i < server.client_num; i++) {
+                    protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, event);
+                }
+                server.server_game.tick_sync_time = get_time();
+            }
             bool everyone_is_dead = true;
             for (size_t i = 0; i < server.client_num; i++) {
                 if (!server.server_game.game.snakes[i].died) {
@@ -276,16 +286,6 @@ int main() {
             server_update_game(&server);
             if (server.server_game.game.tick % 5 == 0) {
                 printf("server tick: %d\n", server.server_game.game.tick);
-            }
-            if (get_time() - server.server_game.tick_sync_time >= TARGET_TICK_SYNC_TIME) {
-                struct StCEvent event = {
-                    .type = SCET_TICK_SYNC,
-                    .sync.tick = server.server_game.game.tick,
-                };
-                for (size_t i = 0; i < server.client_num; i++) {
-                    protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, event);
-                }
-                server.server_game.tick_sync_time = get_time();
             }
             server.server_game.update_time = get_time();
         }
