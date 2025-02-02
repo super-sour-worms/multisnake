@@ -163,7 +163,7 @@ struct App {
             struct TCPBuffer tcp_buffer;
             struct sockaddr_in server_addr;
             size_t self_id, clients_num;
-            bool self_ready, *clients_ready;
+            bool *clients_ready;
             char server_name[32], *client_names;
             Vector2 scroll;
         } lobby;
@@ -319,7 +319,6 @@ void app_connecting(struct App *self) {
                     .server_addr = serv_addr,
                     .self_id = event.accept.id,
                     .clients_num = 0,
-                    .self_ready = false,
                     .clients_ready = malloc(0),
                     .client_names = malloc(0),
                     .scroll = {0, 0},
@@ -373,7 +372,7 @@ bool protocol_recieve_lobby_state(const char *buffer, struct AppLobby *app) {
             return false;
         }
         bufpos += buf_advance;
-        app->self_ready = ready_buf != 0;
+        app->clients_ready[i] = ready_buf != 0;
     }
     sscanf(bufpos, "]\n");
     return true;
@@ -391,11 +390,11 @@ void app_lobby(struct App *self) {
                        &self->lobby.scroll, &view);
         // GuiSetStyle(BUTTON, TEXT_SIZE, 40);
         if (GuiButton((Rectangle) {half_width + 2, height - 34, half_width - 4, 32},
-                      self->lobby.self_ready ? "READY" : "not ready")) {
-            self->lobby.self_ready = !self->lobby.self_ready;
+                      self->lobby.clients_ready[self->lobby.self_id] ? "READY" : "not ready")) {
+            self->lobby.clients_ready[self->lobby.self_id] = !self->lobby.clients_ready[self->lobby.self_id];
             struct CtSEvent event = {
                 .type = CSET_READY,
-                .ready.ready = self->lobby.self_ready,
+                .ready.ready = self->lobby.clients_ready[self->lobby.self_id],
             };
             protocol_cts_send_event(self->lobby.udp_socket, self->lobby.server_addr, event);
         }
