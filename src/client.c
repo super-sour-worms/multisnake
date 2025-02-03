@@ -293,7 +293,7 @@ void app_connecting(struct App *self) {
     EndDrawing();
 
     struct sockaddr_in udp_addr;
-    socklen_t len;
+    socklen_t len = sizeof(udp_addr);
     getsockname(self->connecting.udp_socket, (struct sockaddr *) &udp_addr, &len);
     int udp_port = ntohs(udp_addr.sin_port);
     char buffer[24];
