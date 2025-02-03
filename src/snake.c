@@ -129,13 +129,23 @@ void snake_make_longer(struct Snake *self) {
     }
 }
 
-int snake_is_eating_itself(const struct Snake *self) {
-    for (size_t i = 1; i < self->len; i++) {
-        if (vec2i16_eq(&self->pos[0], &self->pos[i])) {
-            return 1;
+bool snake_is_eating_snake(size_t id, const struct Snake *snakes, size_t snakes_num) {
+    for (size_t i = 0; i < snakes_num; i++) {
+        if (i == id) {
+            for (size_t j = 1; j < snakes[j].len; j++) {
+                if (vec2i16_eq(&snakes[id].pos[0], &snakes[i].pos[j])) {
+                    return true;
+                }
+            }
+        } else {
+            for (size_t j = 0; j < snakes[j].len; j++) {
+                if (vec2i16_eq(&snakes[id].pos[0], &snakes[i].pos[j])) {
+                    return true;
+                }
+            }
         }
     }
-    return 0;
+    return false;
 }
 
 int snake_is_eating_wall(const struct Snake *self, Vec2i16 world_size) {

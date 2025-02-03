@@ -138,7 +138,8 @@ void server_update_game(struct Server *server) {
         game->snakes[i].prev_dir = game->snakes[i].dir;
     }
     for (size_t i = 0; i < server->client_num; i++) {
-        if (snake_is_eating_itself(&game->snakes[i]) || snake_is_eating_wall(&game->snakes[i], game->world_size)) {
+        if (snake_is_eating_snake(i, game->snakes, game->snake_num)
+            || snake_is_eating_wall(&game->snakes[i], game->world_size)) {
             server->server_game.game.snakes[i].died = true;
             struct StCEvent event = {
                 .type = SCET_DIED,

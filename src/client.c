@@ -552,7 +552,8 @@ int main() {
                             snake_make_longer(&game->snakes[0]);
                         }
                     }
-                    if (snake_is_eating_itself(&game->snakes[0]) || snake_is_eating_wall(&game->snakes[0], game->world_size)) {
+                    if (snake_is_eating_snake(0, game->snakes, 1)
+                        || snake_is_eating_wall(&game->snakes[0], game->world_size)) {
                         snakegame_destroy(&app.singleplayer.snakegame);
                         app.state = AS_GAMEOVER;
                         continue;
