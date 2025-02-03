@@ -65,7 +65,7 @@ bool server_accept_connection(struct Server *server, struct Connection *conn) {
             client.client_udp_addr.sin_port = htons(client.client_udp_addr.sin_port);
             struct StCEvent accept_event = {
                 .type = SCET_ACCEPT,
-                .accept.id = server->client_num - 1,
+                .accept.id = server->client_num,
             };
             if (protocol_stc_send_event(server->udp_socket, client.client_udp_addr, accept_event)) {
                 struct StCEvent connected_event = {
@@ -179,7 +179,9 @@ int main() {
         struct Connection conn;
         conn.handle = socks_tcp_server_accept(server.tcp_socket, &conn.addr);
         if (conn.handle >= 0) {
-            server_accept_connection(&server, &conn);
+            if (!server_accept_connection(&server, &conn)) {
+                printf("handshake failed\n");
+            }
         }
         if (!server.server_game.is_game_going) {
             if (get_time() - server.lobby_update_time >= TARGET_SYNC_TIME) {
