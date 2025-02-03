@@ -15,13 +15,17 @@ bin/:
 	mkdir -p bin
 
 bin/client_debug: $(client_sources) bin/
-	$(unix_compiler) $< $(debug_flags) -I./deps/raylib-5.5_linux_amd64/include/ -L./deps/raylib-5.5_linux_amd64/lib/ -lm -lraylib -lglfw -lGL -o $@
+	$(unix_compiler) $< $(debug_flags) -I./deps/raylib-5.5_linux_amd64/include/ \
+	-L./deps/raylib-5.5_linux_amd64/lib/ -lm -lraylib -lglfw -lGL -o $@
 bin/client: $(client_sources) bin/
-	$(unix_compiler) $< $(release_flags) -I./deps/raylib-5.5_linux_amd64/include/ -L./deps/raylib-5.5_linux_amd64/lib/ -lm -lraylib -o $@
+	$(unix_compiler) $< $(release_flags) -I./deps/raylib-5.5_linux_amd64/include/ \
+	-L./deps/raylib-5.5_linux_amd64/lib/ -lm -lraylib -o $@
 bin/client_debug.exe: $(client_sources) bin/
-	$(nt_compiler) $< $(debug_flags) $(nt_flags) -I./deps/raylib-5.5_win64_mingw-w64/include/ -L./deps/raylib-5.5_win64_mingw-w64/lib/ -lm -lraylib -lopengl32 -lgdi32 -lwinmm -o $@
+	$(nt_compiler) $< $(debug_flags) $(nt_flags) -I./deps/raylib-5.5_win64_mingw-w64/include/ \
+	-L./deps/raylib-5.5_win64_mingw-w64/lib/ -lm -lraylib -lopengl32 -lgdi32 -lwinmm -o $@
 bin/client.exe: $(client_sources) bin/
-	$(nt_compiler) $< $(release_flags) $(nt_flags) -I./deps/raylib-5.5_win64_mingw-w64/include/ -L./deps/raylib-5.5_win64_mingw-w64/lib/ -lm -lraylib -lopengl32 -lgdi32 -lwinmm -mwindows -o $@
+	$(nt_compiler) $< $(release_flags) $(nt_flags) -I./deps/raylib-5.5_win64_mingw-w64/include/ \
+	-L./deps/raylib-5.5_win64_mingw-w64/lib/ -lm -lraylib -lopengl32 -lgdi32 -lwinmm -mwindows -o $@
 
 bin/server_debug: $(server_sources) bin/
 	$(unix_compiler) $< $(debug_flags) -o $@
