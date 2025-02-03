@@ -623,9 +623,10 @@ int main() {
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event)) {
                         switch (event.type) {
                             case SCET_TICK_SYNC:
-                                printf("tick time sync\n");
+                                if (app.multiplayer.tick != event.sync.tick) {
+                                    app.multiplayer.last_update_time = GetTime();
+                                }
                                 app.multiplayer.tick = event.sync.tick; // TODO time since tick
-                                app.multiplayer.last_update_time = GetTime();
                                 break;
                             case SCET_DIR_CHANGED:
                                 if (event.dir_changed.snake_id != app.multiplayer.self_id) {

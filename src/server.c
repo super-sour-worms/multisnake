@@ -1,7 +1,7 @@
 #define SERVER_BACKLOG 16
 #define TARGET_LOBBY_SYNC_TIME 1
-#define TARGET_SYNC_TIME 1 / 2.
-#define TARGET_TICK_SYNC_TIME 5
+#define TARGET_SYNC_TIME 1 / 2.0
+#define TARGET_TICK_SYNC_TIME 1 / 10.0
 
 #include <time.h>
 #include "network/socks.c"

@@ -460,7 +460,7 @@ void protocol_history_realloc(struct History *hist, size_t new_capacity) {
 }
 
 void protocol_history_add_event(struct History *hist, struct StCEvent *event) {
-    if (hist->event_num + 1 > hist->event_capacity) {
+    if (hist->event_num + 1 > hist->event_capacity || hist->event_num > 24) {
         protocol_history_realloc(hist, hist->event_num + 16);
     }
     hist->events[hist->event_num] = *event;
