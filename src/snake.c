@@ -132,13 +132,13 @@ void snake_make_longer(struct Snake *self) {
 bool snake_is_eating_snake(size_t id, const struct Snake *snakes, size_t snakes_num) {
     for (size_t i = 0; i < snakes_num; i++) {
         if (i == id) {
-            for (size_t j = 1; j < snakes[j].len; j++) {
+            for (size_t j = 1; j < snakes[i].len; j++) {
                 if (vec2i16_eq(&snakes[id].pos[0], &snakes[i].pos[j])) {
                     return true;
                 }
             }
         } else {
-            for (size_t j = 0; j < snakes[j].len; j++) {
+            for (size_t j = 0; j < snakes[i].len; j++) {
                 if (vec2i16_eq(&snakes[id].pos[0], &snakes[i].pos[j])) {
                     return true;
                 }
