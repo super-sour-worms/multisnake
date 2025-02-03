@@ -268,7 +268,7 @@ ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
             }
         #else
             winsock_perror("socks.c: socks_tcp_send(): failed to send data");
-            if (WSAGetLastError() == WSAECONNRESET) {
+            if (WSAGetLastError() == WSAECONNRESET || WSAGetLastError == WSAECONNABORTED) {
                 return -1;
             }
         #endif
