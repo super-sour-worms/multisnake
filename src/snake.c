@@ -188,9 +188,9 @@ struct SnakeGame snakegame_init(size_t snake_num, size_t apple_num) {
         game.snakes[i] = snake_new();
     }
     for (size_t i = 0; i < game.snake_num; i++) {
-        game.snakes[i].prev_dir = game.snakes[i].dir = D_UP;
+        game.snakes[i].prev_dir = game.snakes[i].dir = (i % 2 == 0) ? D_UP : D_DOWN;
         game.snakes[i].len = 3;
-        game.snakes[i].pos[0].x = game.world_size.x / 2;
+        game.snakes[i].pos[0].x = game.world_size.x * (i + 1) / (snake_num + 1);
         game.snakes[i].pos[0].y = game.world_size.y / 2;
         snake_stretch(&game.snakes[i]);
     }
