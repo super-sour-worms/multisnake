@@ -1,6 +1,6 @@
 #define SERVER_BACKLOG 16
-#define TARGET_SYNC_FREQUENCY 2.
-#define TARGET_SYNC_TIME 1 / TARGET_SYNC_FREQUENCY
+#define TARGET_LOBBY_SYNC_TIME 1
+#define TARGET_SYNC_TIME 1 / 4.
 #define TARGET_TICK_SYNC_TIME 15
 
 #include <time.h>
@@ -186,7 +186,7 @@ int main() {
             }
         }
         if (!server.server_game.is_game_going) {
-            if (get_time() - server.lobby_update_time >= TARGET_SYNC_TIME) {
+            if (get_time() - server.lobby_update_time >= TARGET_LOBBY_SYNC_TIME) {
                 for (size_t i = 0; i < server.client_num; i++) {
                     if (!protocol_send_lobby_state(server.client_num, server.clients,
                                                    server.clients[i].client_tcp_buffer.sock)) {
