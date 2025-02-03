@@ -590,9 +590,6 @@ int main() {
                     protocol_history_add_event(&app.multiplayer.history, &event);
                 }
                 if (GetTime() - app.multiplayer.last_update_time >= TARGET_UPDATE_TIME) {
-                    if (app.multiplayer.tick % 5 == 0) {
-                        printf("client tick: %d\n", app.multiplayer.tick);
-                    }
                     struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
                                                                                       app.multiplayer.tick);
                     app_draw_game(&predicted_game);
