@@ -1,0 +1,14 @@
+image: gcc
+
+build:
+  stage: build
+  before_script:
+    - apt update && apt -y install make
+  script:
+    - make clean
+    - make bin/client
+    - make bin/server
+  artifacts:
+    paths:
+      - bin/client
+      - bin/server
