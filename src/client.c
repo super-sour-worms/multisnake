@@ -378,8 +378,6 @@ bool protocol_recieve_lobby_state(const char *buffer, struct AppLobby *app) {
 }
 
 void app_lobby(struct App *self) {
-    // bool *clients_ready;
-    // char server_name[32], *client_names[32];
     int width = GetScreenWidth(), height = GetScreenHeight(), half_width = width / 2, half_height = height / 2;
     BeginDrawing();
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
@@ -387,7 +385,6 @@ void app_lobby(struct App *self) {
         GuiScrollPanel((Rectangle) {0, 0, width, height - 36}, self->lobby.server_name,
                        (Rectangle) {0, 0, width - 2, 32 * self->lobby.clients_num + 8},
                        &self->lobby.scroll, &view);
-        // GuiSetStyle(BUTTON, TEXT_SIZE, 40);
         if (GuiButton((Rectangle) {2, height - 34, half_width - 4, 32}, "disconnect")) {
             free(self->lobby.client_names);
             free(self->lobby.clients_ready);
@@ -404,7 +401,7 @@ void app_lobby(struct App *self) {
             return;
         }
         if (GuiButton((Rectangle) {half_width + 2, height - 34, half_width - 4, 32},
-                      self->lobby.clients_ready[self->lobby.self_id] ? "READY" : "not ready")) {
+                      self->lobby.clients_ready[self->lobby.self_id] ? "you are READY" : "you are NOT ready")) {
             self->lobby.clients_ready[self->lobby.self_id] = !self->lobby.clients_ready[self->lobby.self_id];
             struct CtSEvent event = {
                 .type = CSET_READY,
@@ -412,7 +409,13 @@ void app_lobby(struct App *self) {
             };
             protocol_cts_send_event(self->lobby.udp_socket, self->lobby.server_addr, event);
         }
-        int notready_num = 0, ready_num = 0;
+        DrawLine(view.x + view.width / 2, view.y + 40, view.x + view.width / 2, height - 76, LIGHTGRAY);
+        GuiSetStyle(DEFAULT, TEXT_SIZE, 30);
+        GuiLabel((Rectangle) {view.x, view.y + self->lobby.scroll.y + 4, view.width / 2, 64}, "not ready:");
+        GuiLabel((Rectangle) {view.x + view.width / 2, view.y + self->lobby.scroll.y + 4, view.width / 2, 64},
+                 "ready:");
+        GuiSetStyle(DEFAULT, TEXT_SIZE, 20);
+        int notready_num = 1, ready_num = 1;
         for (size_t i = 0; i < self->lobby.clients_num; i++) {
             if (!self->lobby.clients_ready[i]) {
                 GuiLabel(
