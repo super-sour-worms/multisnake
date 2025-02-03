@@ -1,4 +1,4 @@
-#define PROTOCOL_VERSION 127
+#define PROTOCOL_VERSION 1
 #define SERVER_PORT 7413
 
 
