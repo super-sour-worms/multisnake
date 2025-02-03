@@ -613,9 +613,7 @@ int main() {
                     }
                     char *message;
                     while ((message = protocol_tcp_buffer_get_message(&app.multiplayer.tcp_buffer)) != NULL) {
-                        if (protocol_recieve_state(message, &app.multiplayer.history.state)) {
-                            printf("state sync\n");
-                        } else {
+                        if (!protocol_recieve_state(message, &app.multiplayer.history.state)) {
                             printf("failed state sync\n");
                         }
                     }
@@ -623,9 +621,6 @@ int main() {
                     while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event)) {
                         switch (event.type) {
                             case SCET_TICK_SYNC:
-                                if (app.multiplayer.tick != event.sync.tick) {
-                                    app.multiplayer.last_update_time = GetTime();
-                                }
                                 app.multiplayer.tick = event.sync.tick; // TODO time since tick
                                 break;
                             case SCET_DIR_CHANGED:
