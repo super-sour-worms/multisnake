@@ -1,7 +1,7 @@
 #define SERVER_BACKLOG 16
 #define TARGET_LOBBY_SYNC_TIME 1
 #define TARGET_SYNC_TIME 1 / 2.
-#define TARGET_TICK_SYNC_TIME 15
+#define TARGET_TICK_SYNC_TIME 5
 
 #include <time.h>
 #include "network/socks.c"
@@ -185,27 +185,6 @@ int main() {
                 printf("handshake failed\n");
             }
         }
-        if (!server.server_game.is_game_going) {
-            if (get_time() - server.lobby_update_time >= TARGET_LOBBY_SYNC_TIME) {
-                for (size_t i = 0; i < server.client_num; i++) {
-                    if (!protocol_send_lobby_state(server.client_num, server.clients,
-                                                   server.clients[i].client_tcp_buffer.sock)) {
-                        server_disconnect(&server, i);
-                    }
-                }
-                server.lobby_update_time = get_time();
-            }
-            bool everyone_ready = server.client_num != 0 ? true : false;
-            for (size_t i = 0; i < server.client_num; i++) {
-                if (!server.clients[i].ready) {
-                    everyone_ready = false;
-                    break;
-                }
-            }
-            if (everyone_ready) {
-                server_start_game(&server);
-            }
-        }
         // TCP connections
         restart:
         for (size_t i = 0; i < server.client_num; i++) {
@@ -263,45 +242,66 @@ int main() {
                     break;
             }
         }
-        // Update game state
-        if (server.server_game.is_game_going && get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
-            if (get_time() - server.server_game.tick_sync_time >= TARGET_TICK_SYNC_TIME) {
-                struct StCEvent event = {
-                    .type = SCET_TICK_SYNC,
-                    .sync.tick = server.server_game.game.tick,
-                };
+        if (!server.server_game.is_game_going) {
+            // Update lobby
+            if (get_time() - server.lobby_update_time >= TARGET_LOBBY_SYNC_TIME) {
                 for (size_t i = 0; i < server.client_num; i++) {
-                    protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, event);
+                    if (!protocol_send_lobby_state(server.client_num, server.clients,
+                                                   server.clients[i].client_tcp_buffer.sock)) {
+                        server_disconnect(&server, i);
+                    }
                 }
-                server.server_game.tick_sync_time = get_time();
+                server.lobby_update_time = get_time();
             }
-            bool everyone_is_dead = true;
+            bool everyone_ready = server.client_num != 0 ? true : false;
             for (size_t i = 0; i < server.client_num; i++) {
-                if (!server.server_game.game.snakes[i].died) {
-                    everyone_is_dead = false;
+                if (!server.clients[i].ready) {
+                    everyone_ready = false;
+                    break;
                 }
             }
-            if (everyone_is_dead || server.client_num == 0) {
-                server.server_game.is_game_going = false;
-                snakegame_destroy(&server.server_game.game);
-                printf("lost all clients, stopping game\n");
-                continue;
+            if (everyone_ready) {
+                server_start_game(&server);
+            } else {
+                usleep(100 * 1000);
             }
-            server_update_game(&server);
-            server.server_game.update_time = get_time();
-        }
-        if (server.server_game.is_game_going && get_time() - server.server_game.sync_time >= TARGET_SYNC_TIME) {
-            for (size_t i = 0; i < server.client_num; i++) {
-                if (!protocol_send_state(&server.server_game.game, server.clients[i].client_tcp_buffer.sock)) {
-                    server_disconnect(&server, i);
-                }
-            }
-            server.server_game.sync_time = get_time();
-        }
-        if (server.server_game.is_game_going) {
-            usleep(10 * 1000);
         } else {
-            usleep(100 * 1000);
+            // Update game state
+            if (get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
+                if (get_time() - server.server_game.tick_sync_time >= TARGET_TICK_SYNC_TIME) {
+                    struct StCEvent event = {
+                        .type = SCET_TICK_SYNC,
+                        .sync.tick = server.server_game.game.tick,
+                    };
+                    for (size_t i = 0; i < server.client_num; i++) {
+                        protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, event);
+                    }
+                    server.server_game.tick_sync_time = get_time();
+                }
+                bool everyone_is_dead = true;
+                for (size_t i = 0; i < server.client_num; i++) {
+                    if (!server.server_game.game.snakes[i].died) {
+                        everyone_is_dead = false;
+                    }
+                }
+                if (everyone_is_dead || server.client_num == 0) {
+                    server.server_game.is_game_going = false;
+                    snakegame_destroy(&server.server_game.game);
+                    printf("lost all clients, stopping game\n");
+                    continue;
+                }
+                server_update_game(&server);
+                server.server_game.update_time = get_time();
+            }
+            if (get_time() - server.server_game.sync_time >= TARGET_SYNC_TIME) {
+                for (size_t i = 0; i < server.client_num; i++) {
+                    if (!protocol_send_state(&server.server_game.game, server.clients[i].client_tcp_buffer.sock)) {
+                        server_disconnect(&server, i);
+                    }
+                }
+                server.server_game.sync_time = get_time();
+            }
+            usleep(1000);
         }
     }
     socks_udp_destroy(server.udp_socket);
