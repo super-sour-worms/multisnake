@@ -177,7 +177,8 @@ bool protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
         return false;
     }
     if (!protocol_cts_deserialize_packet(&packet, event)) {
-        fprintf(stderr, "protocol.c: protocol_cts_recieve_event(): invalid packet\n");
+        fprintf(stderr, "protocol.c: protocol_cts_recieve_event(): invalid packet: len=%ld 0=%d 1=%d\n",
+                packet.data.buf_len, packet.data.buf[0], packet.data.buf[1]);
         return false;
     }
     return true;
@@ -401,7 +402,8 @@ bool protocol_stc_recieve_event(int sock, struct StCEvent *event) {
         return false;
     }
     if (!protocol_stc_deserialize_packet(&packet, event)) {
-        fprintf(stderr, "protocol.c: protocol_stc_recieve_event(): invalid packet\n");
+        fprintf(stderr, "protocol.c: protocol_stc_recieve_event(): invalid packet: len=%ld 0=%d 1=%d\n",
+                packet.data.buf_len, packet.data.buf[0], packet.data.buf[1]);
         return false;
     }
     return true;

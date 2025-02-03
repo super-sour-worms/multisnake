@@ -70,7 +70,7 @@
         FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
                        NULL, WSAGetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPWSTR)&error, 0, NULL);
                        // 2 lines of --freaky-- arguments to get an error message
-        fprintf(stderr, "%s: %S\n", message, error);
+        fprintf(stderr, "%s: %d %S\n", message, WSAGetLastError(), error);
         LocalFree(error); // god knows why string returned by FormatMessageW is heap allocated
     }
     // i fucking hate coding for w*dows
