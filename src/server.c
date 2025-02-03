@@ -155,6 +155,7 @@ void server_update_game(struct Server *server) {
 
 
 int main() {
+    srand(time(NULL));
     socks_init();
     struct Server server = {
         .name = "the server of good",
