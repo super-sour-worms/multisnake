@@ -268,7 +268,7 @@ ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
             }
         #else
             winsock_perror("socks.c: socks_tcp_send(): failed to send data");
-            if (WSAGetLastError() == WSAECONNRESET || WSAGetLastError == WSAECONNABORTED) {
+            if (WSAGetLastError() == WSAECONNRESET || WSAGetLastError() == WSAECONNABORTED) {
                 return -1;
             }
         #endif
@@ -297,7 +297,7 @@ ssize_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
         #else
             if (WSAGetLastError() == WSAEWOULDBLOCK) {
                 return 0;
-            } else if (WSAGetLastError() == WSAECONNRESET) {
+            } else if (WSAGetLastError() == WSAECONNRESET || WSAGetLastError() == WSAECONNABORTED) {
                 winsock_perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
                 return -2;
             } else {
