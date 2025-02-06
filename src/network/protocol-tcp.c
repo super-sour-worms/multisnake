@@ -156,7 +156,6 @@ bool protocol_recieve_state(const char *buffer, struct SnakeGame *game) {
     bufpos += buf_advance;
     if (buf_snake_num > game->snake_num) {
         game->snakes = realloc(game->snakes, buf_snake_num * sizeof(struct Snake));
-        printf("realloc snakes\n");
         for (size_t i = game->snake_num; i < buf_snake_num; i++) {
             game->snakes[i] = snake_new();
         }
@@ -170,7 +169,6 @@ bool protocol_recieve_state(const char *buffer, struct SnakeGame *game) {
         bufpos += buf_advance;
         while (game->snakes[i].len > game->snakes[i].capacity) {
             game->snakes[i].capacity += 64;
-            printf("realloc: %p\n", game->snakes[i].pos);
             game->snakes[i].pos = realloc(game->snakes[i].pos, game->snakes[i].capacity * sizeof(Vec2i16));
         }
         for (size_t j = 0; j < game->snakes[i].len; j++) {
