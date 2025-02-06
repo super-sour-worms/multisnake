@@ -3,8 +3,11 @@ static const int SCREEN_WIDTH = 1080;
 static const int SCREEN_HEIGHT = 720;
 static const int SERVER_SEARCH_BROADCAST_UPDATE = 5;
 
+#define CIMPLE_TARGET_FREQ 58
+
 
 #include <time.h>
+#include "../deps/cimple-profiler/cimple-profiler.c"
 #include "network/socks.c"
 #include "snake.c"
 #include "network/protocol-udp.c"
@@ -493,6 +496,99 @@ void app_draw_game(struct SnakeGame *game) {
     EndDrawing();
 }
 
+void app_multiplayer(struct App *self) {
+    cimple_start_segment("INPUT"); // Input <<
+    enum Dir keyboard_dir;
+    if (get_keyboard_dir(&keyboard_dir)) {
+        struct CtSEvent server_event = {
+            .type = CSET_CHANGE_DIR,
+            .change_dir.dir = keyboard_dir,
+        };
+        protocol_cts_send_event(self->multiplayer.udp_socket, self->multiplayer.serv_addr, server_event);
+        struct StCEvent event = {
+            .type = SCET_DIR_CHANGED,
+            .dir_changed.dir = server_event.change_dir.dir,
+            .dir_changed.tick = self->multiplayer.tick,
+            .dir_changed.snake_id = self->multiplayer.self_id,
+        };
+        protocol_history_add_event(&self->multiplayer.history, &event);
+    }
+    cimple_end_segment(); // Input >>
+    if (GetTime() - self->multiplayer.last_update_time >= TARGET_UPDATE_TIME) {
+        cimple_start_segment("GAME UPDATE"); // GameUpdate <<
+        struct SnakeGame predicted_game = protocol_history_predict_untill(&self->multiplayer.history,
+                                                                          self->multiplayer.tick);
+        app_draw_game(&predicted_game);
+        snakegame_destroy(&predicted_game);
+        self->multiplayer.tick += 1;
+        self->multiplayer.last_update_time = GetTime();
+        cimple_end_segment(); // GameUpdate >>
+    } else {
+        cimple_start_segment("NETWORK"); // Network <<
+        if (self->multiplayer.tcp_buffer.dead) {
+            protocol_tcp_buffer_destroy(&self->multiplayer.tcp_buffer);
+            protocol_history_destroy(&self->multiplayer.history);
+            self->state = AS_SERVER_SEARCH;
+            self->server_search = (struct AppServerSearch) {
+                .udp_socket = self->multiplayer.udp_socket,
+                .server_counter = 0,
+                .servers = malloc(0),
+                .last_broadcast = 0,
+                .scroll = {0, 0},
+            };
+            socks_udp_allow_broadcast(self->server_search.udp_socket);
+            return;
+        }
+        cimple_start_segment("TCP"); // Network.TCP <<
+        char *message;
+        while ((message = protocol_tcp_buffer_get_message(&self->multiplayer.tcp_buffer)) != NULL) {
+            if (!protocol_recieve_state(message, &self->multiplayer.history.state)) {
+                printf("state sync failed\n");
+            }
+        }
+        cimple_end_segment(); // Network.TCP >>
+        cimple_start_segment("UDP"); // Network.UDP <<
+        struct StCEvent event;
+        while (protocol_stc_recieve_event(self->multiplayer.udp_socket, &event)) {
+            switch (event.type) {
+                case SCET_TICK_SYNC:
+                    self->multiplayer.tick = event.sync.tick; // TODO time since tick
+                    break;
+                case SCET_DIR_CHANGED:
+                    if (event.dir_changed.snake_id != self->multiplayer.self_id) {
+                        protocol_history_add_event(&self->multiplayer.history, &event);
+                    }
+                    break;
+                case SCET_APPLE_EATEN:
+                    protocol_history_add_event(&self->multiplayer.history, &event);
+                    break;
+                case SCET_DIED: // TODO aftergame screen
+                    printf("died\n");
+                    protocol_tcp_buffer_destroy(&self->multiplayer.tcp_buffer);
+                    protocol_history_destroy(&self->multiplayer.history);
+                    self->state = AS_SERVER_SEARCH;
+                    self->server_search = (struct AppServerSearch) {
+                        .udp_socket = self->multiplayer.udp_socket,
+                        .server_counter = 0,
+                        .servers = malloc(0),
+                        .last_broadcast = 0,
+                        .scroll = {0, 0},
+                    };
+                    socks_udp_allow_broadcast(self->server_search.udp_socket);
+                    continue;
+                    break;
+                default:
+                    printf("invalid event\n");
+                    break;
+                }
+        }
+        cimple_end_segment(); // Network.UDP >>
+        cimple_end_segment(); // Network >>
+        usleep(1000);
+        PollInputEvents();
+    }
+}
+
 void app_gameover(struct App *self) {
     int half_width = GetScreenWidth() / 2, half_height = GetScreenHeight() / 2;
     BeginDrawing();
@@ -522,6 +618,7 @@ int main() {
     GuiSetStyle(DEFAULT, TEXT_SPACING, 4);
 
     while (!WindowShouldClose()) {
+        cimple_start_segment("ROOT");
         if (IsKeyPressed(KEY_F11)) {
             if (IsWindowFullscreen()) {
                 SetWindowSize(SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -574,85 +671,7 @@ int main() {
                 app_lobby(&app);
                 break;
             case AS_MULTIPLAYER: {
-                enum Dir keyboard_dir;
-                if (get_keyboard_dir(&keyboard_dir)) {
-                    struct CtSEvent server_event = {
-                        .type = CSET_CHANGE_DIR,
-                        .change_dir.dir = keyboard_dir,
-                    };
-                   protocol_cts_send_event(app.multiplayer.udp_socket, app.multiplayer.serv_addr, server_event);
-                    struct StCEvent event = {
-                        .type = SCET_DIR_CHANGED,
-                        .dir_changed.dir = server_event.change_dir.dir,
-                        .dir_changed.tick = app.multiplayer.tick,
-                        .dir_changed.snake_id = app.multiplayer.self_id,
-                    };
-                    protocol_history_add_event(&app.multiplayer.history, &event);
-                }
-                if (GetTime() - app.multiplayer.last_update_time >= TARGET_UPDATE_TIME) {
-                    struct SnakeGame predicted_game = protocol_history_predict_untill(&app.multiplayer.history,
-                                                                                      app.multiplayer.tick);
-                    app_draw_game(&predicted_game);
-                    snakegame_destroy(&predicted_game);
-                    app.multiplayer.tick += 1;
-                    app.multiplayer.last_update_time = GetTime();
-                } else {
-                    if (app.multiplayer.tcp_buffer.dead) {
-                        protocol_tcp_buffer_destroy(&app.multiplayer.tcp_buffer);
-                        protocol_history_destroy(&app.multiplayer.history);
-                        app.state = AS_SERVER_SEARCH;
-                        app.server_search = (struct AppServerSearch) {
-                            .udp_socket = app.multiplayer.udp_socket,
-                            .server_counter = 0,
-                            .servers = malloc(0),
-                            .last_broadcast = 0,
-                            .scroll = {0, 0},
-                        };
-                        socks_udp_allow_broadcast(app.server_search.udp_socket);
-                        continue;
-                    }
-                    char *message;
-                    while ((message = protocol_tcp_buffer_get_message(&app.multiplayer.tcp_buffer)) != NULL) {
-                        if (!protocol_recieve_state(message, &app.multiplayer.history.state)) {
-                            printf("failed state sync\n");
-                        }
-                    }
-                    struct StCEvent event;
-                    while (protocol_stc_recieve_event(app.multiplayer.udp_socket, &event)) {
-                        switch (event.type) {
-                            case SCET_TICK_SYNC:
-                                app.multiplayer.tick = event.sync.tick; // TODO time since tick
-                                break;
-                            case SCET_DIR_CHANGED:
-                                if (event.dir_changed.snake_id != app.multiplayer.self_id) {
-                                    protocol_history_add_event(&app.multiplayer.history, &event);
-                                }
-                                break;
-                            case SCET_APPLE_EATEN:
-                                protocol_history_add_event(&app.multiplayer.history, &event);
-                                break;
-                            case SCET_DIED: // TODO aftergame screen
-                                printf("died\n");
-                                protocol_tcp_buffer_destroy(&app.multiplayer.tcp_buffer);
-                                protocol_history_destroy(&app.multiplayer.history);
-                                app.state = AS_SERVER_SEARCH;
-                                app.server_search = (struct AppServerSearch) {
-                                    .udp_socket = app.multiplayer.udp_socket,
-                                    .server_counter = 0,
-                                    .servers = malloc(0),
-                                    .last_broadcast = 0,
-                                    .scroll = {0, 0},
-                                };
-                                socks_udp_allow_broadcast(app.server_search.udp_socket);
-                                continue;
-                                break;
-                            default:
-                                printf("invalid event\n");
-                                break;
-                            }
-                    }
-                    PollInputEvents();
-                }
+                app_multiplayer(&app);
                 break;
             }
             case AS_GAMEOVER:
@@ -660,7 +679,8 @@ int main() {
                 break;
             case AS_EXIT:
                 goto exit;
-            }
+        }
+        cimple_end_segment();
     }
 
     exit:
