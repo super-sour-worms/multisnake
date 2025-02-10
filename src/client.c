@@ -152,7 +152,7 @@ struct App {
             int udp_socket;
             size_t server_counter;
             struct FoundServer *servers;
-            time_t last_broadcast;
+            double last_broadcast;
             Vector2 scroll;
         } server_search;
         struct AppConnecting {
@@ -226,10 +226,10 @@ bool is_server_new(struct AppServerSearch *server_search, struct sockaddr_in *ad
 }
 
 void app_server_search(struct App *self) {
-    if (time(NULL) - self->server_search.last_broadcast > SERVER_SEARCH_BROADCAST_UPDATE) {
+    if (GetTime() - self->server_search.last_broadcast > SERVER_SEARCH_BROADCAST_UPDATE) {
         protocol_cts_broadcast_event(self->server_search.udp_socket, SERVER_PORT,
                                 (struct CtSEvent) { .type = CSET_SERVER_SEARCH });
-        self->server_search.last_broadcast = time(NULL);
+        self->server_search.last_broadcast = GetTime();
     }
 
     struct StCEvent event;
