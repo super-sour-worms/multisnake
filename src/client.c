@@ -227,7 +227,7 @@ bool is_server_new(struct AppServerSearch *server_search, struct sockaddr_in *ad
 
 void app_server_search(struct App *self) {
     if (time(NULL) - self->server_search.last_broadcast > SERVER_SEARCH_BROADCAST_UPDATE) {
-        protocol_cts_send_event(self->server_search.udp_socket, socks_address_from_ip4(INADDR_BROADCAST, SERVER_PORT),
+        protocol_cts_broadcast_event(self->server_search.udp_socket, SERVER_PORT,
                                 (struct CtSEvent) { .type = CSET_SERVER_SEARCH });
         self->server_search.last_broadcast = time(NULL);
     }

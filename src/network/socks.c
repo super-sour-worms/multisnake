@@ -1,3 +1,4 @@
+#include <netinet/in.h>
 #define PLATFORM_NT   1
 #define PLATFORM_UNIX 2
 
@@ -10,6 +11,7 @@
 #include <unistd.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <ifaddrs.h>
 #if PLATFORM == PLATFORM_UNIX
     #include <arpa/inet.h>
     #include <fcntl.h>
@@ -437,6 +439,32 @@ bool socks_udp_recieve(const int handle, struct Packet *packet) {
         }
         return true;
     #endif
+}
+
+
+bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketData *data) {
+    struct ifaddrs *addresses , *curr_address;
+    if (getifaddrs(&addresses) == -1) {
+        return false;
+    }
+    bool success = true;
+    for (curr_address = addresses; curr_address != NULL; curr_address = curr_address->ifa_next) {
+        if (curr_address == NULL) {
+            continue;
+        }
+        if (curr_address->ifa_addr->sa_family != AF_INET) {
+            continue;
+        }
+        struct Packet packet = {
+            .data = *data,
+            .addr = *(struct sockaddr_in *) curr_address->ifa_addr,
+        };
+        packet.addr.sin_port = port;
+        if (!socks_udp_send(handle, &packet)) {
+            success = false;
+        }
+    }
+    return success;
 }
 
 bool socks_udp_destroy(const int handle) {

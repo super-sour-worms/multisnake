@@ -170,6 +170,17 @@ bool protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent 
     return true;
 }
 
+bool protocol_cts_broadcast_event(int sock, uint16_t port, struct CtSEvent event) {
+    struct PacketData data;
+    if (!protocol_cts_serialize_packet(event, &data)) {
+        return false;
+    }
+    if (!socks_udp_broadcast(sock, port, &data)) {
+        return false;
+    }
+    return true;
+}
+
 bool protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
     struct Packet packet;
     if (!socks_udp_recieve(sock, &packet)) {
