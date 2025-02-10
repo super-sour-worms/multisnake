@@ -473,7 +473,7 @@ void app_lobby(struct App *self) {
     }
 }
 
-void app_draw_game(struct SnakeGame *game) {
+void app_draw_game(struct SnakeGame *game, size_t self_id) {
     BeginDrawing();
         ClearBackground(DARKGRAY);
         DrawRectangleRec(gui_get_drawable_rect(&game->world_size), LIGHTGRAY);
@@ -486,7 +486,12 @@ void app_draw_game(struct SnakeGame *game) {
         for (size_t i = 0; i < game->snake_num; i++) {
             for (size_t j = 0; j < game->snakes[i].len; j++) {
                 float perc = (float) j / (game->snakes[i].len - 1);
-                Color seg_color = color_linterp((Color) {0, 56, 168, 255}, (Color) {214, 2, 112, 255}, perc);
+                Color seg_color;
+                if (self_id == i) {
+                    seg_color = color_linterp((Color) {0, 56, 168, 255}, (Color) {214, 2, 112, 255}, perc);
+                } else {
+                    seg_color = color_linterp((Color) {239, 118, 39, 255}, (Color) {181, 86, 144, 255}, perc);
+                }
                 DrawRectangleRec(gui_get_cell_rect(&game->snakes[i].pos[j], &game->world_size), seg_color);
             }
         }
@@ -519,7 +524,7 @@ void app_multiplayer(struct App *self) {
         cimple_start_segment("GAME UPDATE"); // GameUpdate <<
         struct SnakeGame predicted_game = protocol_history_predict_untill(&self->multiplayer.history,
                                                                           self->multiplayer.tick);
-        app_draw_game(&predicted_game);
+        app_draw_game(&predicted_game, self->multiplayer.self_id);
         snakegame_destroy(&predicted_game);
         self->multiplayer.tick += 1;
         self->multiplayer.last_update_time = GetTime();
@@ -662,7 +667,7 @@ int main() {
                         continue;
                     }
                     game->snakes[0].prev_dir = game->snakes[0].dir;
-                    app_draw_game(game);
+                    app_draw_game(game, 0);
                     game->tick += 1;
                     app.singleplayer.last_update_time = GetTime();
                 } else {
