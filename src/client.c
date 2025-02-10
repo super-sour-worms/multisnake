@@ -302,6 +302,7 @@ void app_connecting(struct App *self) {
     char buffer[24];
     sprintf(buffer, "udp_port=%hu\n", udp_port);
     if (socks_tcp_send(self->connecting.tcp_socket, buffer, strlen(buffer) + 1) != 1) {
+        fprintf(stderr, "failed to send connection request\n");
         goto fail; // single one goto to avoid boilerplate is no bad, right?
     }
 
@@ -338,7 +339,7 @@ void app_connecting(struct App *self) {
     socks_tcp_destroy(self->multiplayer.tcp_buffer.sock);
     self->state = AS_SERVER_SEARCH;
     self->server_search = (struct AppServerSearch) {
-        .udp_socket = self->multiplayer.udp_socket,
+        .udp_socket = self->connecting.udp_socket,
         .server_counter = 0,
         .servers = malloc(0),
         .last_broadcast = 0,

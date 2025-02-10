@@ -180,7 +180,7 @@ int main() {
         // TCP socket
         struct Connection conn;
         conn.handle = socks_tcp_server_accept(server.tcp_socket, &conn.addr);
-        if (conn.handle >= 0) {
+        if (conn.handle >= 0 && !server.server_game.is_game_going) {
             if (!server_accept_connection(&server, &conn)) {
                 printf("handshake failed\n");
             }
