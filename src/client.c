@@ -563,19 +563,21 @@ void app_multiplayer(struct App *self) {
                     protocol_history_add_event(&self->multiplayer.history, &event);
                     break;
                 case SCET_DIED: // TODO aftergame screen
-                    printf("died\n");
-                    protocol_tcp_buffer_destroy(&self->multiplayer.tcp_buffer);
-                    protocol_history_destroy(&self->multiplayer.history);
-                    self->state = AS_SERVER_SEARCH;
-                    self->server_search = (struct AppServerSearch) {
-                        .udp_socket = self->multiplayer.udp_socket,
-                        .server_counter = 0,
-                        .servers = malloc(0),
-                        .last_broadcast = 0,
-                        .scroll = {0, 0},
-                    };
-                    socks_udp_allow_broadcast(self->server_search.udp_socket);
-                    continue;
+                    if (event.died.snake_id == self->multiplayer.self_id) {
+                        printf("died\n");
+                        protocol_tcp_buffer_destroy(&self->multiplayer.tcp_buffer);
+                        protocol_history_destroy(&self->multiplayer.history);
+                        self->state = AS_SERVER_SEARCH;
+                        self->server_search = (struct AppServerSearch) {
+                            .udp_socket = self->multiplayer.udp_socket,
+                            .server_counter = 0,
+                            .servers = malloc(0),
+                            .last_broadcast = 0,
+                            .scroll = {0, 0},
+                        };
+                        socks_udp_allow_broadcast(self->server_search.udp_socket);
+                        return;
+                    }
                     break;
                 default:
                     printf("invalid event\n");
