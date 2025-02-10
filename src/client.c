@@ -3,7 +3,7 @@ static const int SCREEN_WIDTH = 1080;
 static const int SCREEN_HEIGHT = 720;
 static const int SERVER_SEARCH_BROADCAST_UPDATE = 5;
 
-#define CIMPLE_TARGET_FREQ 58
+#define CIMPLE_TARGET_FREQ 55
 
 
 #include <time.h>
