@@ -3,11 +3,12 @@ image: gcc
 build:
   stage: build
   before_script:
-    - apt update && apt -y install make
+    - apt update && apt -y install make gcc-mingw-w64-x86-64
   script:
-    - make bin/client
-    - make bin/server
+    - make
   artifacts:
     paths:
       - bin/client
       - bin/server
+      - bin/client.exe
+      - bin/server.exe
