@@ -666,6 +666,7 @@ int main() {
                     game->tick += 1;
                     app.singleplayer.last_update_time = GetTime();
                 } else {
+                    usleep(1000);
                     PollInputEvents();
                 }
                 break;
