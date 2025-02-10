@@ -175,7 +175,7 @@ bool protocol_cts_broadcast_event(int sock, uint16_t port, struct CtSEvent event
     if (!protocol_cts_serialize_packet(event, &data)) {
         return false;
     }
-    if (!socks_udp_broadcast(sock, port, &data)) {
+    if (!socks_udp_broadcast(sock, port, data)) {
         return false;
     }
     return true;

@@ -1,4 +1,3 @@
-#include <netinet/in.h>
 #define PLATFORM_NT   1
 #define PLATFORM_UNIX 2
 
@@ -11,10 +10,10 @@
 #include <unistd.h>
 #include <stdio.h>
 #include <stdbool.h>
-#include <ifaddrs.h>
 #if PLATFORM == PLATFORM_UNIX
     #include <arpa/inet.h>
     #include <fcntl.h>
+    #include <ifaddrs.h>
     #include <errno.h>
 #else
     #include <stdint.h>
@@ -58,8 +57,9 @@
     #define NOPROFILER
     #define NODEFERWINDOWPOS
     #define NOMCX
-    typedef struct tagMSG *LPMSG;
+    typedef struct tagMSG MSG, *PMSG, *NPMSG, *LPMSG;
     #include <winsock2.h>
+    #include <iphlpapi.h>
     #include <ws2tcpip.h>
     #undef PlaySound
 #endif
@@ -442,29 +442,57 @@ bool socks_udp_recieve(const int handle, struct Packet *packet) {
 }
 
 
-bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketData *data) {
-    struct ifaddrs *addresses , *curr_address;
-    if (getifaddrs(&addresses) == -1) {
-        return false;
-    }
-    bool success = true;
-    for (curr_address = addresses; curr_address != NULL; curr_address = curr_address->ifa_next) {
-        if (curr_address == NULL) {
-            continue;
+bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketData data) {
+    #if PLATFORM == PLATFORM_UNIX
+        struct ifaddrs *addresses , *curr_address;
+        if (getifaddrs(&addresses) == -1) {
+            return false;
         }
-        if (curr_address->ifa_addr->sa_family != AF_INET) {
-            continue;
+        bool success = true;
+        struct Packet packet = { .data = data };
+        for (curr_address = addresses; curr_address != NULL; curr_address = curr_address->ifa_next) {
+            if (curr_address == NULL) {
+                continue;
+            }
+            if (curr_address->ifa_addr->sa_family != AF_INET) {
+                continue;
+            }
+            struct sockaddr_in *curr_addr_in = (struct sockaddr_in *) curr_address->ifa_addr;
+            packet.addr = *curr_addr_in;
+            packet.addr.sin_addr.s_addr |= !curr_addr_in->sin_addr.s_addr;
+            packet.addr.sin_port = port;
+            if (!socks_udp_send(handle, &packet)) {
+                success = false;
+            }
         }
-        struct Packet packet = {
-            .data = *data,
-            .addr = *(struct sockaddr_in *) curr_address->ifa_addr,
-        };
-        packet.addr.sin_port = port;
-        if (!socks_udp_send(handle, &packet)) {
-            success = false;
+        freeifaddrs(addresses);
+        return success;
+    #else
+        DWORD size = 0;
+        if (GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_PREFIX, NULL, NULL, &size) != ERROR_BUFFER_OVERFLOW) {
+            winsock_perror("socks_udp_broadcast(): failed to get buffer size");
+            return false;
         }
-    }
-    return success;
+        PIP_ADAPTER_ADDRESSES adapters = malloc(size), curr_adapter;
+        if (GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, NULL, adapters, &size) != ERROR_SUCCESS) {
+            winsock_perror("socks_udp_broadcast(): failed to populate buffer");
+            free(adapters);
+            return false;
+        }
+        struct Packet packet = { .data = data };
+        bool success = true;
+        for (curr_adapter = adapters; curr_adapter != NULL; curr_adapter = curr_adapter->Next) {
+            PIP_ADAPTER_UNICAST_ADDRESS address;
+            for (address = curr_adapter->FirstUnicastAddress; address != NULL; address = address->Next) {
+                packet.addr = *(struct sockaddr_in *) address->Address.lpSockaddr;
+                if (!socks_udp_send(handle, &packet)) {
+                    success = false;
+                }
+            }
+        }
+        free(adapters);
+        return success;
+    #endif
 }
 
 bool socks_udp_destroy(const int handle) {
