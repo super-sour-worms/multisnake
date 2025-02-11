@@ -155,6 +155,7 @@ struct App {
             struct FoundServer *servers;
             double last_broadcast;
             Vector2 scroll;
+            char *manual_ip_field;
         } server_search;
         struct AppConnecting {
             int tcp_socket, udp_socket;
@@ -201,7 +202,9 @@ void app_mainmenu(struct App *self) {
                 .servers = malloc(0),
                 .server_counter = 0,
                 .last_broadcast = 0,
+                .manual_ip_field = malloc(1024),
             };
+            self->server_search.manual_ip_field[0] = '\0';
             if (self->server_search.udp_socket >= 0) {
                 socks_set_nonblocking(self->server_search.udp_socket);
                 socks_udp_allow_broadcast(self->server_search.udp_socket);
@@ -244,11 +247,52 @@ void app_server_search(struct App *self) {
     update_server_search(&self->server_search);
     int width = GetScreenWidth(), height = GetScreenHeight();
     BeginDrawing();
-        if (GuiButton((Rectangle) {(float)width / 2 - 75, height - 34, 150, 32}, "#100#mainmenu")) {
+        if (GuiButton((Rectangle) {4, height - 34, 150, 32}, "#100#mainmenu")) {
             self->state = AS_MAIN_MENU;
             socks_udp_destroy(self->server_search.udp_socket);
             free(self->server_search.servers);
+            free(self->server_search.manual_ip_field);
         }
+        bool text_box_pressed = GuiTextBox((Rectangle) {(float) width - 428, height - 34, 200, 32},
+                                           self->server_search.manual_ip_field, 20, true);
+        if (strlen(self->server_search.manual_ip_field) == 0) {
+            GuiDrawText("<address>", (Rectangle) {(float) width - 428, height - 34, 200, 32}, TEXT_ALIGN_CENTER, BLUE);
+        }
+        if (socks_address_ip4_from_str(self->server_search.manual_ip_field, NULL)) {
+            GuiSetState(STATE_NORMAL);
+        } else {
+            GuiSetState(STATE_DISABLED);
+        }
+        if (text_box_pressed | GuiButton((Rectangle) {(float) width - 224, height - 34, 220, 32}, "connect manually")) {
+            struct sockaddr_in address;
+            socks_address_ip4_from_str(self->server_search.manual_ip_field, &address);
+            protocol_cts_send_event(self->server_search.udp_socket, address,
+                                    (struct CtSEvent) { .type = CSET_SERVER_SEARCH });
+            struct StCEvent resp_event;
+            char serv_name_buf[32];
+            for (int i = 0; i < 1000; i++) {
+                if (protocol_stc_recieve_event(self->server_search.udp_socket, &resp_event)
+                    && resp_event.type == SCET_IDENTIFICATION
+                    && memcmp(&resp_event.address, &address, sizeof(struct sockaddr_in))) {
+                    memcpy(serv_name_buf, resp_event.identification.name, 32);
+                    break;
+                }
+                usleep(1000);
+            }
+
+            free(self->server_search.servers);
+            free(self->server_search.manual_ip_field);
+            int udp_socket = self->server_search.udp_socket;
+            self->state = AS_CONNECTING;
+            self->connecting = (struct AppConnecting) {
+                .tcp_socket = socks_tcp_client_new(address),
+                .udp_socket = udp_socket,
+                .addr = address,
+            };
+            memcpy(self->connecting.server_name, serv_name_buf, 32);
+            socks_udp_disallow_broadcast(self->connecting.udp_socket);
+        }
+        GuiSetState(STATE_NORMAL);
         ClearBackground(GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR)));
         Rectangle view;
         GuiScrollPanel((Rectangle) {0, 0, width, height - 36}, "servers",
@@ -263,6 +307,7 @@ void app_server_search(struct App *self) {
                     char serv_name_buf[32];
                     memcpy(serv_name_buf, self->server_search.servers[i].name, 32);
                     free(self->server_search.servers);
+                    free(self->server_search.manual_ip_field);
                     struct sockaddr_in address = self->server_search.servers[i].addr;
                     int udp_socket = self->server_search.udp_socket;
                     self->state = AS_CONNECTING;
@@ -341,6 +386,7 @@ void app_connecting(struct App *self) {
         .servers = malloc(0),
         .last_broadcast = 0,
         .scroll = {0, 0},
+        .manual_ip_field = malloc(1024),
     };
     socks_udp_allow_broadcast(self->server_search.udp_socket);
 }
@@ -398,6 +444,7 @@ void app_lobby(struct App *self) {
                 .servers = malloc(0),
                 .last_broadcast = 0,
                 .scroll = {0, 0},
+                .manual_ip_field = malloc(1024),
             };
             return;
         }
@@ -538,6 +585,7 @@ void app_multiplayer(struct App *self) {
                 .servers = malloc(0),
                 .last_broadcast = 0,
                 .scroll = {0, 0},
+                .manual_ip_field = malloc(1024),
             };
             socks_udp_allow_broadcast(self->server_search.udp_socket);
             return;
@@ -577,6 +625,7 @@ void app_multiplayer(struct App *self) {
                             .servers = malloc(0),
                             .last_broadcast = 0,
                             .scroll = {0, 0},
+                            .manual_ip_field = malloc(1024),
                         };
                         socks_udp_allow_broadcast(self->server_search.udp_socket);
                         return;
