@@ -122,6 +122,10 @@ bool socks_address_get_ip4_str(const struct sockaddr_in addr, char *dest) {
 }
 
 bool socks_address_ip4_from_str(const char *src, struct sockaddr_in *dst) {
+    struct sockaddr_in dst_struct;
+    if (dst == NULL) {
+        dst = &dst_struct;
+    }
     return inet_pton(AF_INET, src, dst);
 }
 
