@@ -1,3 +1,4 @@
+#include <sys/socket.h>
 #define PLATFORM_NT   1
 #define PLATFORM_UNIX 2
 
@@ -119,6 +120,10 @@ bool socks_address_get_ip4_str(const struct sockaddr_in addr, char *dest) {
     }
     inet_ntop(AF_INET, &addr.sin_addr, dest, sizeof(addr));
     return true;
+}
+
+bool socks_address_ip4_from_str(const char *src, struct sockaddr_in *dst) {
+    return inet_pton(AF_INET, src, dst);
 }
 
 uint16_t socks_address_get_port(const struct sockaddr_in addr) {
