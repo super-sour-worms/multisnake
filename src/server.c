@@ -178,7 +178,7 @@ int main() {
     socks_set_nonblocking(server.udp_socket);
     socks_set_nonblocking(server.tcp_socket);
     socks_udp_allow_broadcast(server.udp_socket);
-    while (1) {
+    while (true) {
         // TCP socket
         struct Connection conn;
         conn.handle = socks_tcp_server_accept(server.tcp_socket, &conn.addr);
