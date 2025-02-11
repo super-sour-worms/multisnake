@@ -18,6 +18,7 @@ struct ServerSideGame {
 
 struct Server {
     char name[32];
+    uint32_t id;
     int tcp_socket, udp_socket;
     double lobby_update_time;
     size_t client_num;
@@ -159,6 +160,7 @@ int main() {
     socks_init();
     struct Server server = {
         .name = "the server of good",
+        .id = rand(),
         .client_num = 0,
         .clients = malloc(0),
         .tcp_socket = socks_tcp_server_new(SERVER_PORT, SERVER_BACKLOG),
@@ -203,7 +205,10 @@ int main() {
             ssize_t id = match_udp_to_id(&server, &event.address);
             switch (event.type) {
                 case CSET_SERVER_SEARCH: {
-                    struct StCEvent resp_event = { .type = SCET_IDENTIFICATION };
+                    struct StCEvent resp_event = {
+                        .type = SCET_IDENTIFICATION,
+                        .identification.id = server.id,
+                    };
                     strcpy(resp_event.identification.name, server.name);
                     protocol_stc_send_event(server.udp_socket, event.address, resp_event);
                     break;

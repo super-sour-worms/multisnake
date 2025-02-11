@@ -137,6 +137,7 @@ enum AppState {
 
 struct FoundServer {
     char name[32];
+    uint32_t id;
     struct sockaddr_in addr;
 };
 
@@ -216,34 +217,28 @@ void app_mainmenu(struct App *self) {
     EndDrawing();
 }
 
-bool is_server_new(struct AppServerSearch *server_search, struct sockaddr_in *addr) {
-    for (size_t i = 0; i < server_search->server_counter; i++) {
-        if (!memcmp(&server_search->servers[i].addr, addr, sizeof(*addr))) {
-            return false;
-        }
+void update_server_search(struct AppServerSearch *self) {
+    if (GetTime() - self->last_broadcast > SERVER_SEARCH_BROADCAST_UPDATE) {
+        protocol_cts_broadcast_event(self->udp_socket, SERVER_PORT, (struct CtSEvent) { .type = CSET_SERVER_SEARCH });
+        self->last_broadcast = GetTime();
     }
-    return true;
+    struct StCEvent event;
+    if (protocol_stc_recieve_event(self->udp_socket, &event) == 1 && event.type == SCET_IDENTIFICATION) {
+        for (size_t i = 0; i < self->server_counter; i++) {
+            if (self->servers[i].id == event.identification.id) {
+                return;
+            }
+        }
+        self->servers = realloc(self->servers, (self->server_counter + 1) * sizeof(struct FoundServer));
+        self->servers[self->server_counter].addr = event.address;
+        strcpy(self->servers[self->server_counter].name, event.identification.name);
+        self->servers[self->server_counter].id = event.identification.id;
+        self->server_counter += 1;
+    }
 }
 
 void app_server_search(struct App *self) {
-    if (GetTime() - self->server_search.last_broadcast > SERVER_SEARCH_BROADCAST_UPDATE) {
-        protocol_cts_broadcast_event(self->server_search.udp_socket, SERVER_PORT,
-                                (struct CtSEvent) { .type = CSET_SERVER_SEARCH });
-        self->server_search.last_broadcast = GetTime();
-    }
-
-    struct StCEvent event;
-    if (protocol_stc_recieve_event(self->server_search.udp_socket, &event) == 1 && event.type == SCET_IDENTIFICATION) {
-        if (is_server_new(&self->server_search, &event.address)) {
-            self->server_search.servers =
-                realloc(self->server_search.servers,
-                        (self->server_search.server_counter + 1) * sizeof(struct FoundServer));
-            self->server_search.servers[self->server_search.server_counter].addr = event.address;
-            strcpy(self->server_search.servers[self->server_search.server_counter].name, event.identification.name);
-            self->server_search.server_counter += 1;
-        }
-    }
-
+    update_server_search(&self->server_search);
     int width = GetScreenWidth(), height = GetScreenHeight();
     BeginDrawing();
         if (GuiButton((Rectangle) {(float)width / 2 - 75, height - 34, 150, 32}, "#100#mainmenu")) {
