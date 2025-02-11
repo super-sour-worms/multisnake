@@ -7,20 +7,20 @@ static const int SERVER_SEARCH_BROADCAST_UPDATE = 5;
 
 
 #include <time.h>
-#include "../deps/cimple-profiler/cimple-profiler.c"
-#include "network/socks.c"
-#include "snake.c"
-#include "network/protocol-udp.c"
-#include "network/protocol-tcp.c"
+#include "../../deps/cimple-profiler/cimple-profiler.c"
+#include "../network/socks.c"
+#include "../snake.c"
+#include "../network/protocol-udp.c"
+#include "../network/protocol-tcp.c"
 
 #if PLATFORM == PLATFORM_UNIX
-    #include "../deps/raylib-5.5_linux_amd64/include/raylib.h"
+    #include "../../deps/raylib-5.5_linux_amd64/include/raylib.h"
 #else
-    #include "../deps/raylib-5.5_win64_mingw-w64/include/raylib.h"
+    #include "../../deps/raylib-5.5_win64_mingw-w64/include/raylib.h"
 #endif
 
 #define RAYGUI_IMPLEMENTATION
-#include "../deps/raygui/raygui.h"
+#include "../../deps/raygui/raygui.h"
 
 
 // Input
