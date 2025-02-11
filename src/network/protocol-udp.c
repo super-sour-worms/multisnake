@@ -1,4 +1,4 @@
-#define PROTOCOL_VERSION 1
+#define PROTOCOL_VERSION 2
 #define SERVER_PORT 7413
 
 
@@ -170,6 +170,17 @@ bool protocol_cts_send_event(int sock, struct sockaddr_in addr, struct CtSEvent 
     return true;
 }
 
+bool protocol_cts_broadcast_event(int sock, uint16_t port, struct CtSEvent event) {
+    struct PacketData data;
+    if (!protocol_cts_serialize_packet(event, &data)) {
+        return false;
+    }
+    if (!socks_udp_broadcast(sock, port, data)) {
+        return false;
+    }
+    return true;
+}
+
 bool protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
     struct Packet packet;
     if (!socks_udp_recieve(sock, &packet)) {
@@ -204,6 +215,7 @@ struct StCEvent {
     union {
         struct StCEventIdentification {
             char name[32];
+            uint32_t id;
         } identification;
         struct StCEventAccept {
             uint8_t id;
@@ -244,7 +256,8 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             data->buf[1] = 0x00;
             memcpy(&data->buf[2], event.identification.name, 32);
             data->buf[33] = '\0';
-            data->buf_len = 34;
+            *(uint32_t *) &data->buf[34] = htonl(event.identification.id);
+            data->buf_len = 42;
             break;
         case SCET_ACCEPT: // 0x01
             data->buf[1] = 0x01;
@@ -308,11 +321,12 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
     }
     switch (packet->data.buf[1]) {
         case 0x00: // Identification
-            if (packet->data.buf_len < 34) {
+            if (packet->data.buf_len < 42) {
                 return false;
             }
             memcpy(event->identification.name, &packet->data.buf[2], 32);
             event->identification.name[31] = '\0';
+            event->identification.id = htonl(*(uint32_t *) &packet->data.buf[34]);
             event->type = SCET_IDENTIFICATION;
             break;
         case 0x01: // Accept

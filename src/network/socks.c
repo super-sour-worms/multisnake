@@ -13,6 +13,7 @@
 #if PLATFORM == PLATFORM_UNIX
     #include <arpa/inet.h>
     #include <fcntl.h>
+    #include <ifaddrs.h>
     #include <errno.h>
 #else
     #include <stdint.h>
@@ -56,8 +57,9 @@
     #define NOPROFILER
     #define NODEFERWINDOWPOS
     #define NOMCX
-    typedef struct tagMSG *LPMSG;
+    typedef struct tagMSG MSG, *PMSG, *NPMSG, *LPMSG;
     #include <winsock2.h>
+    #include <iphlpapi.h>
     #include <ws2tcpip.h>
     #undef PlaySound
 #endif
@@ -66,11 +68,12 @@
 #if PLATFORM == PLATFORM_NT
     // why tf it is not in the winsock?
     void winsock_perror(char *message) {
+        int old_error_code = WSAGetLastError(); // Format Message __can__ change wsa error code
         wchar_t *error = NULL; // LMAO WINDOWS STILL DOES NOT SUPPORT UTF8 I AM CRYING
         FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
                        NULL, WSAGetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPWSTR)&error, 0, NULL);
                        // 2 lines of --freaky-- arguments to get an error message
-        fprintf(stderr, "%s: %d %S\n", message, WSAGetLastError(), error);
+        fprintf(stderr, "%s: %d %S\n", message, old_error_code, error);
         LocalFree(error); // god knows why string returned by FormatMessageW is heap allocated
     }
     // i fucking hate coding for w*dows
@@ -116,6 +119,14 @@ bool socks_address_get_ip4_str(const struct sockaddr_in addr, char *dest) {
     }
     inet_ntop(AF_INET, &addr.sin_addr, dest, sizeof(addr));
     return true;
+}
+
+bool socks_address_ip4_from_str(const char *src, struct sockaddr_in *dst) {
+    struct sockaddr_in dst_struct;
+    if (dst == NULL) {
+        dst = &dst_struct;
+    }
+    return inet_pton(AF_INET, src, dst);
 }
 
 uint16_t socks_address_get_port(const struct sockaddr_in addr) {
@@ -268,7 +279,7 @@ ssize_t socks_tcp_send(const int handle, void *data, size_t data_len) {
             }
         #else
             winsock_perror("socks.c: socks_tcp_send(): failed to send data");
-            if (WSAGetLastError() == WSAECONNRESET || WSAGetLastError == WSAECONNABORTED) {
+            if (WSAGetLastError() == WSAECONNRESET || WSAGetLastError() == WSAECONNABORTED) {
                 return -1;
             }
         #endif
@@ -297,7 +308,7 @@ ssize_t socks_tcp_recieve(const int handle, char *data, size_t buf_size) {
         #else
             if (WSAGetLastError() == WSAEWOULDBLOCK) {
                 return 0;
-            } else if (WSAGetLastError() == WSAECONNRESET) {
+            } else if (WSAGetLastError() == WSAECONNRESET || WSAGetLastError() == WSAECONNABORTED) {
                 winsock_perror("socks.c: socks_tcp_recieve(): failed to recieve packet");
                 return -2;
             } else {
@@ -436,6 +447,71 @@ bool socks_udp_recieve(const int handle, struct Packet *packet) {
             return false;
         }
         return true;
+    #endif
+}
+
+
+bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketData data) {
+    #if PLATFORM == PLATFORM_UNIX
+        struct ifaddrs *addresses , *curr_address;
+        if (getifaddrs(&addresses) == -1) {
+            return false;
+        }
+        bool success = true;
+        struct Packet packet = { .data = data };
+        for (curr_address = addresses; curr_address != NULL; curr_address = curr_address->ifa_next) {
+            if (curr_address->ifa_addr->sa_family != AF_INET) {
+                continue;
+            }
+            struct sockaddr_in *curr_addr_in = (struct sockaddr_in *) curr_address->ifa_addr;
+            packet.addr = *curr_addr_in;
+            packet.addr.sin_addr.s_addr |= ~curr_addr_in->sin_addr.s_addr;
+            packet.addr.sin_port = htons(port);
+            if (!socks_udp_send(handle, &packet)) {
+                success = false;
+            }
+        }
+        freeifaddrs(addresses);
+        return success;
+    #else
+        size_t i = 0;
+        DWORD err = 0;
+        ULONG buflen = 16384;
+        IP_ADAPTER_ADDRESSES *adapters, *curr_adapter;
+        do {
+            adapters = malloc(buflen);
+            if (adapters == NULL) {
+                fprintf(stderr, "socks_udp_broadcast(): failed to alloc buffer\n");
+                return false;
+            }
+            err = GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_PREFIX, NULL, adapters, &buflen);
+            if (err == ERROR_BUFFER_OVERFLOW) {
+                free(adapters);
+                adapters = NULL;
+            } else {
+                break;
+            }
+            i++;
+        } while ((err == ERROR_BUFFER_OVERFLOW) && (i < 4));
+        struct Packet packet = { .data = data };
+        bool success = true;
+        for (curr_adapter = adapters; curr_adapter != NULL; curr_adapter = curr_adapter->Next) {
+            PIP_ADAPTER_UNICAST_ADDRESS address;
+            for (address = curr_adapter->FirstUnicastAddress; address != NULL; address = address->Next) {
+                ULONG mask;
+                ConvertLengthToIpv4Mask(address->OnLinkPrefixLength, &mask);
+                packet.addr = *(struct sockaddr_in *) address->Address.lpSockaddr;
+                packet.addr.sin_addr.s_addr = packet.addr.sin_addr.s_addr | ~mask;
+                packet.addr.sin_port = htons(port);
+                if (!socks_udp_send(handle, &packet)) {
+                    success = false;
+                }
+                char ip_str[32];
+                socks_address_get_ip4_str(packet.addr, ip_str);
+            }
+        }
+        free(adapters);
+        return success;
     #endif
 }
 

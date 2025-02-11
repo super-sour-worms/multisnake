@@ -7,7 +7,7 @@ release_flags = -std=c99 -D_DEFAULT_SOURCE -Os -Wall
 unix_compiler = gcc
 nt_compiler = x86_64-w64-mingw32-gcc
 
-nt_flags = -lws2_32 -static
+nt_flags = -lws2_32 -liphlpapi -static
 
 all: bin/client bin/server bin/client.exe bin/server.exe
 
