@@ -1,4 +1,3 @@
-#include <sys/socket.h>
 #define PLATFORM_NT   1
 #define PLATFORM_UNIX 2
 
@@ -462,7 +461,7 @@ bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketDat
             }
             struct sockaddr_in *curr_addr_in = (struct sockaddr_in *) curr_address->ifa_addr;
             packet.addr = *curr_addr_in;
-            packet.addr.sin_addr.s_addr |= !curr_addr_in->sin_addr.s_addr;
+            packet.addr.sin_addr.s_addr |= ~curr_addr_in->sin_addr.s_addr;
             packet.addr.sin_port = htons(port);
             if (!socks_udp_send(handle, &packet)) {
                 success = false;
@@ -498,7 +497,7 @@ bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketDat
                 ULONG mask;
                 ConvertLengthToIpv4Mask(address->OnLinkPrefixLength, &mask);
                 packet.addr = *(struct sockaddr_in *) address->Address.lpSockaddr;
-                packet.addr.sin_addr.s_addr |= !mask;
+                packet.addr.sin_addr.s_addr = packet.addr.sin_addr.s_addr | ~mask;
                 packet.addr.sin_port = htons(port);
                 if (!socks_udp_send(handle, &packet)) {
                     success = false;
