@@ -213,7 +213,10 @@ void app_mainmenu(struct App *self) {
         if (GuiButton(gui_center_rect((Rectangle){half_width, half_height + 60, 80, 30}), "#159#exit")) {
             self->state = AS_EXIT;
         }
-        gui_draw_centred_text("lspvpsko game", half_width, GetScreenHeight() - 60, 10, LIGHTGRAY);
+        gui_draw_centred_text("lspvpsko game", half_width, GetScreenHeight() - 70, 10, LIGHTGRAY);
+        char version_label[64];
+        sprintf(version_label, "protocol version 0x%02x", PROTOCOL_VERSION);
+        gui_draw_centred_text(version_label, half_width, GetScreenHeight() - 50, 10, LIGHTGRAY);
     EndDrawing();
 }
 
