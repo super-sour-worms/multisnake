@@ -12,49 +12,12 @@
 #include "../../deps/clay/clay_renderer_raylib.c"
 
 
+#define MAIN
 #include "../snake.c"
 #include "../network/socks.c"
 #include "../network/protocol-udp.c"
+#include "client.h"
 
-
-#define FONT_ID_MAIN16 0
-#define FONT_ID_MAIN32 1
-#define FONT_ID_MAIN64 2
-
-
-struct FreeingQuery {
-    size_t number, capacity;
-    void **pointers;
-} freeing_query;
-
-void freeing_query_add(struct FreeingQuery *query, void *pointer) {
-    if (query->number + 1 > query->capacity) {
-        query->capacity += 16;
-        query->pointers = realloc(query->pointers, query->capacity * sizeof(void *));
-    }
-    query->pointers[query->number] = pointer;
-    query->number += 1;
-}
-
-void freeing_query_free(struct FreeingQuery *query) {
-    for (size_t i = 0; i < query->number; i++) {
-        free(query->pointers[i]);
-    }
-    query->number = 0;
-}
-
-
-struct App {
-    enum AppType {
-        AT_MAIN_MENU,
-        AT_EXIT,
-    } type;
-
-    Font fonts[3];
-    struct AppMainMenu {
-        ssize_t active_button;
-    } main_menu;
-};
 
 void app_init_main_menu(struct App *self) {
     self->type = AT_MAIN_MENU;
@@ -69,6 +32,7 @@ void app_init_exit(struct App *self) {
 
 #include "ui.c"
 #include "layout-main-menu.c"
+#include "layout-server-search.c"
 
 void app_mainloop(struct App *self) {
     while (!WindowShouldClose()) {
@@ -77,6 +41,9 @@ void app_mainloop(struct App *self) {
             case AT_MAIN_MENU:
                 app_update_as_main_menu(self);
                 break;
+            // case AT_SERVER_SEARCH:
+            //     app_update_as_server_search(self);
+            //     break;
             case AT_EXIT:
                 freeing_query_free(&freeing_query);
                 return;

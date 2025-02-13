@@ -1,3 +1,21 @@
+#ifndef MAIN
+    #define MAIN
+    #include <stdint.h>
+    #include <raylib.h>
+    #include <raymath.h>
+
+    #include "../../deps/clay/clay.h"
+    #include "../../deps/clay/clay_renderer_raylib.c"
+
+
+    #include "../snake.c"
+    #include "../network/socks.c"
+    #include "../network/protocol-udp.c"
+    #include "ui.c"
+    #include "client.h"
+#endif
+
+
 void app_main_menu_button_actions(Clay_ElementId id, intptr_t usr_data) {
     struct App *app = (struct App *) usr_data;
     if (id.id == CLAY_ID("button-singeplayer").id) {

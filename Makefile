@@ -1,5 +1,5 @@
-client_sources = src/client/client.c src/snake.c src/network/socks.c src/network/protocol-udp.c src/network/protocol-tcp.c
-server_sources = src/server.c src/snake.c src/network/socks.c src/network/protocol-udp.c src/network/protocol-tcp.c
+client_sources = src/client/client.c src/client/* src/snake.c src/network/*
+server_sources = src/server.c src/snake.c src/network/*
 
 debug_flags = -std=c99 -D_DEFAULT_SOURCE -g -Wall -Wextra -Wno-alloc-size
 release_flags = -std=c99 -D_DEFAULT_SOURCE -Os -Wall

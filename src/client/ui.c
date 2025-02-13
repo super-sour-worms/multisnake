@@ -1,9 +1,48 @@
+#ifndef MAIN
+    #include <stdint.h>
+
+    #include <raylib.h>
+    #include <raymath.h>
+    #include "../../deps/clay/clay.h"
+    #include "../../deps/clay/clay_renderer_raylib.c"
+
+    #include "client.h"
+#endif
+
+
+#define FONT_ID_MAIN16 0
+#define FONT_ID_MAIN32 1
+#define FONT_ID_MAIN64 2
+
+
 #define COLOR_BLACK (Clay_Color) { 0, 0, 0, 255 }
 #define COLOR_BACKGROUND_WHITE (Clay_Color) { 240, 240, 240, 255 }
 #define COLOR_WHITE (Clay_Color) { 255, 255, 255, 255 }
 #define COLOR_GRAY (Clay_Color) { 120, 120, 120, 255 }
 #define COLOR_ACENT_RED (Clay_Color) { 240, 20, 40, 255 }
 #define COLOR_ACENT_BLUE (Clay_Color) { 80, 40, 255, 255 }
+
+
+struct FreeingQuery {
+    size_t number, capacity;
+    void **pointers;
+} freeing_query;
+
+void freeing_query_add(struct FreeingQuery *query, void *pointer) {
+    if (query->number + 1 > query->capacity) {
+        query->capacity += 16;
+        query->pointers = realloc(query->pointers, query->capacity * sizeof(void *));
+    }
+    query->pointers[query->number] = pointer;
+    query->number += 1;
+}
+
+void freeing_query_free(struct FreeingQuery *query) {
+    for (size_t i = 0; i < query->number; i++) {
+        free(query->pointers[i]);
+    }
+    query->number = 0;
+}
 
 
 struct ColorHSL {
@@ -19,33 +58,34 @@ struct ColorHSL color_hsl_from_rgb(Clay_Color rgb) {
         .l = (maxv + minv) / 2,
         .a = a,
     };
-    if (maxv != minv) {
-        hsl.s = hsl.l > 0.5 ? d / (2 - maxv - minv) : d / (maxv + minv);
-        if (maxv == r) {
-            hsl.h = (g - b) / d + (g < b ? 6 : 0);
-        }
-        else if (maxv == g) {
-            hsl.h = (b - r) / d + 2;
-        }
-        else if (maxv == b) {
-            hsl.h = (r - g) / d + 4;
-        }
-        hsl.h /= 6;
+    if (maxv == minv) {
+        return hsl;
     }
+    hsl.s = (hsl.l > 0.5) ? d / (2 - maxv - minv) : d / (maxv + minv);
+    if (maxv == r) {
+        hsl.h = (g - b) / d + ((g < b) ? 6 : 0);
+    }
+    else if (maxv == g) {
+        hsl.h = (b - r) / d + 2;
+    }
+    else if (maxv == b) {
+        hsl.h = (r - g) / d + 4;
+    }
+    hsl.h /= 6;
     return hsl;
 }
 
-float color_hsl_hue_to_rgb(float p, float q, float t) {
-    if (t < 0) { // TODO: Try out clamp or while
+double color_hsl_hue_to_rgb(double p, double q, double t) {
+    if (t < 0) {
         t += 1;
     } else if (t > 1) {
         t -= 1;
     }
-    if (t < 1.0 / 6) {
+    if (6 * t < 1) {
         return p + (q - p) * 6 * t;
-    } else if (t < 0.5) {
+    } else if (2 * t < 1) {
         return q;
-    } else if (t < 2.0 / 3) {
+    } else if (3 * t < 2) {
         return p + (q - p) * (2.0 / 3 - t) * 6;
     }
     return p;
@@ -60,13 +100,8 @@ Clay_Color color_hsl_to_rgb(struct ColorHSL hsl){
             .a = 255 * hsl.a
         };
     }
-    float q;
-    if (hsl.l < 0.5) {
-        q = hsl.l * (1 + hsl.s);
-    } else {
-        q = hsl.l + hsl.s - (hsl.l * hsl.s);
-    }
-    float p = 2 * hsl.l - q;
+    double q = (hsl.l < 0.5) ? hsl.l * (1 + hsl.s) : hsl.l + hsl.s - (hsl.l * hsl.s);
+    double p = 2 * hsl.l - q;
     return (Clay_Color) {
         .r = 255 * color_hsl_hue_to_rgb(p, q, hsl.h + 1. / 3),
         .g = 255 * color_hsl_hue_to_rgb(p, q, hsl.h),
@@ -86,8 +121,9 @@ Clay_Color color_interpolate(Clay_Color a, Clay_Color b, float percent) {
 
 Clay_Color color_brighter(Clay_Color color, float percent) {
     struct ColorHSL hsl = color_hsl_from_rgb(color);
-    hsl.l *= percent;
+    hsl.l = Clamp(hsl.l + percent, 0, 1);
     return color_hsl_to_rgb(hsl);
+    return color;
 }
 
 
@@ -107,15 +143,16 @@ void process_button(struct Button button, HoverCallback *hover_callback, intptr_
     }) {
         Clay_OnHover(hover_callback, usr_data);
         is_active = is_active || Clay_Hovered();
-        Clay_Color hover_base_color = is_active ? color_brighter(button.color, 1.25) : button.color;
+        bool is_pressed = Clay_Hovered() && IsMouseButtonDown(0);
+        Clay_Color hover_base_color = is_active ? color_brighter(button.color, 0.1) : button.color;
         if (is_active) {
             CLAY({
-                .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_FIXED(4) },
+                .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_FIXED(is_pressed ? 8 : 4) },
             }) {}
         }
         CLAY({
-            .backgroundColor = color_brighter(hover_base_color, 0.5),
-            .layout.padding = { 0, 0, 0, is_active ? 4 : 8 },
+            .backgroundColor = color_brighter(hover_base_color, -0.2),
+            .layout.padding = { 0, 0, 0, (is_active ? 0 : 4) + (is_pressed ? 0 : 4) },
             .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_TOP },
             .layout.layoutDirection = CLAY_TOP_TO_BOTTOM,
             .cornerRadius = CLAY_CORNER_RADIUS(8),
