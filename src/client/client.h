@@ -10,6 +10,7 @@
 struct ServerSearchResponse {
     uint32_t id;
     struct sockaddr_in address;
+    double ping_time;
     char name[32];
     size_t player_number;
 };

@@ -1,4 +1,4 @@
-#define PROTOCOL_VERSION (uint8_t) -127
+#define PROTOCOL_VERSION (int8_t) -127
 #define SERVER_PORT 7413
 
 

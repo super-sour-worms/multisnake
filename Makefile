@@ -28,13 +28,13 @@ bin/client.exe: $(client_sources) bin/
 	-L./deps/raylib-5.5_win64_mingw-w64/lib/ -lm -lraylib -lopengl32 -lgdi32 -lwinmm -mwindows -o $@
 
 bin/server_debug: $(server_sources) bin/
-	$(unix_compiler) $< $(debug_flags) -o $@
+	$(unix_compiler) -lm $< $(debug_flags) -o $@
 bin/server: $(server_sources) bin/
-	$(unix_compiler) $< $(release_flags) -o $@
+	$(unix_compiler) -lm $< $(release_flags) -o $@
 bin/server_debug.exe: $(server_sources) bin/
-	$(nt_compiler) $< $(debug_flags) $(nt_flags) -o $@
+	$(nt_compiler) $ -lm< $(debug_flags) $(nt_flags) -o $@
 bin/server.exe: $(server_sources) bin/
-	$(nt_compiler) $< $(release_flags) $(nt_flags) -o $@
+	$(nt_compiler) $ -lm< $(release_flags) $(nt_flags) -o $@
 
 client_run: bin/client_debug
 	$<

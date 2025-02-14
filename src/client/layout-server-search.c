@@ -4,6 +4,7 @@
 
     #include <raylib.h>
     #include <raymath.h>
+#include <string.h>
     #include "../../deps/clay/clay.h"
     #include "../../deps/clay/clay_renderer_raylib.c"
 
@@ -27,17 +28,20 @@ void app_server_search_recieve_responses(struct App *self) {
     if (!protocol_stc_recieve_event(self->server_search.udp_socket, &event)) {
         return;
     }
+    double response_time = GetTime();
     if (event.type != SCET_IDENTIFICATION) {
         return;
     }
     // for (size_t i = 0; i < self->server_search.responses_number; i++) {
     //     if (self->server_search.responses[i].id == event.identification.id) {
+    //         self->server_search.responses[i].ping_time = response_time - event.identification.time;
     //         return;
     //     }
     // }
     struct ServerSearchResponse response = {
         .id = event.identification.id,
         .address = event.address,
+        .ping_time = response_time - event.identification.time,
         .player_number = 0,
     };
     memcpy(response.name, event.identification.name, 32);
@@ -122,6 +126,48 @@ void app_server_search_process_header(struct App *self) {
     }
 }
 
+void app_server_search_process_table(struct App *self) {
+    CLAY({
+        .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
+        .layout.layoutDirection = CLAY_TOP_TO_BOTTOM,
+        .layout.childAlignment.y = CLAY_ALIGN_Y_TOP,
+        .scroll.vertical = true,
+        // .border.width = { 0, 0, 0, 0, 1},
+        // .border.color = COLOR_GRAY,
+    }) {
+        for (size_t i = 0; i < self->server_search.responses_number; i++) {
+            struct ServerSearchResponse response = self->server_search.responses[i];
+            CLAY({
+                .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_FIXED(48) },
+                .layout.childAlignment.y = CLAY_ALIGN_Y_CENTER,
+                .layout.padding = { 16, 16, 8, 8 },
+                .layout.childGap = 16,
+            }) {
+                struct Button connect_button = {
+                    .color = COLOR_ACENT_BLUE,
+                    .id = CLAY_IDI("ConnectButton", i),
+                    .text = CLAY_STRING("connect"),
+                    .size = 32,
+                };
+                process_button(connect_button, app_server_search_connect_callback, (intptr_t) self, false);
+                CLAY() {
+                    Clay_String server_name = (Clay_String) {
+                        .length = strlen(response.name),
+                        .chars = malloc(32),
+                    };
+                    memcpy((char *) server_name.chars, response.name, 32);
+                    // TODO free name
+                    CLAY_TEXT(server_name, CLAY_TEXT_CONFIG({
+                        .textColor = COLOR_BLACK,
+                        .fontId = 1,
+                        .fontSize = 24,
+                    }));
+                }
+            }
+        }
+    }
+}
+
 void app_update_as_server_search(struct App *self) {
     if (GetTime() - self->server_search.last_broadcast_time > self->config.target_ping_time) {
         app_server_search_broadcast(self);
@@ -140,8 +186,6 @@ void app_update_as_server_search(struct App *self) {
             .id = CLAY_ID("Body"),
             .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
             .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER },
-            .border.width = { 0, 0, 0, 0, 8},
-            .border.color = COLOR_GRAY,
         }) {
             if (self->server_search.responses_number == 0) {
                 CLAY_TEXT(CLAY_STRING("looking for servers.."), CLAY_TEXT_CONFIG({
@@ -149,40 +193,8 @@ void app_update_as_server_search(struct App *self) {
                     .fontId = FONT_ID_MAIN64,
                     .fontSize = 48,
                 }));
-            }
-            CLAY({
-                .id = CLAY_ID("ServersTable"),
-                .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
-                .layout.layoutDirection = CLAY_TOP_TO_BOTTOM,
-                .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_TOP },
-                .scroll.vertical = true,
-                // .border.width = { 0, 0, 0, 0, 1},
-                // .border.color = COLOR_GRAY,
-            }) {
-                for (size_t i = 0; i < self->server_search.responses_number; i++) {
-                    struct ServerSearchResponse response = self->server_search.responses[i];
-                    CLAY({
-                        .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_FIXED(48) },
-                        .layout.childAlignment.y = CLAY_ALIGN_Y_CENTER,
-                    }) {
-                        struct Button connect_button = {
-                            .color = COLOR_ACENT_BLUE,
-                            .id = CLAY_IDI("ConnectButton", i),
-                            .text = CLAY_STRING("connect"),
-                            .size = 32,
-                        };
-                        process_button(connect_button, app_server_search_connect_callback, (intptr_t) self, false);
-                        Clay_String server_name = (Clay_String) {
-                            .length = strlen(response.name),
-                            .chars = response.name
-                        };
-                        CLAY_TEXT(server_name, CLAY_TEXT_CONFIG({
-                            .textColor = COLOR_BLACK,
-                            .fontId = FONT_ID_MAIN32,
-                            .fontSize = 24,
-                        }));
-                    }
-                }
+            } else {
+                app_server_search_process_table(self);
             }
         }
     }
