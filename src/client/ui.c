@@ -7,6 +7,7 @@
     #include "../../deps/clay/clay.h"
     #include "../../deps/clay/clay_renderer_raylib.c"
 
+    #include <netinet/in.h>
     #include "client.h"
 #endif
 

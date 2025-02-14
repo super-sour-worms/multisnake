@@ -2,16 +2,13 @@
     #define MAIN
     #include <stdint.h>
 
-    #include <raylib.h>
-    #include <raymath.h>
-#include <string.h>
     #include "../../deps/clay/clay.h"
     #include "../../deps/clay/clay_renderer_raylib.c"
-
 
     #include "../snake.c"
     #include "../network/socks.c"
     #include "../network/protocol-udp.c"
+    #include "../network/protocol-tcp.c"
     #include "ui.c"
     #include "client.h"
 #endif
@@ -69,6 +66,46 @@ void app_server_search_connect_callback(Clay_ElementId id, Clay_PointerData poin
     }
     struct App *app = (struct App *) usr_data;
     printf("connecting...\n");
+    struct sockaddr_in *server_addr = NULL;
+    char server_name[32];
+    for (size_t i = 0; i < app->server_search.responses_number; i++) {
+        if (id.id == CLAY_IDI("ConnectButton", i).id) {
+            server_addr = &app->server_search.responses[i].address;
+            memcpy(server_name, app->server_search.responses[i].name, 32);
+        }
+    }
+    if (server_addr == NULL) {
+        fprintf(stderr, "app_server_search_connect_callback(): failed to match %s with button id\n",
+                id.stringId.chars);
+        return;
+    }
+    int tcp_socket = socks_tcp_client_new(*server_addr);
+    socks_set_nonblocking(tcp_socket);
+    struct TCPBuffer tcp_buffer = protocol_tcp_buffer_new(tcp_socket);
+    struct sockaddr_in self_udp_addr;
+    socks_address_from_socket(app->server_search.udp_socket, &self_udp_addr);
+    char message[64];
+    sprintf(message, "udp_port=%u\nname=%s\n", socks_address_get_port(self_udp_addr), "client name placeholder");
+    if (socks_tcp_send(tcp_buffer.sock, message, strlen(message) + 1) != 1) {
+        fprintf(stderr, "app_server_search_connect_callback(): failed to send connection request\n");
+        return;
+    }
+    struct StCEvent accepted_event;
+    bool recivied_event = false;
+    for (int i = 0; i < 1000; i++) {
+        if (protocol_stc_recieve_event(app->server_search.udp_socket, &accepted_event)
+            && accepted_event.type == SCET_ACCEPT) {
+            recivied_event = true;
+            break;
+        }
+        usleep(1000);
+    }
+    if (!recivied_event) {
+        fprintf(stderr, "app_server_search_connect_callback(): connect acception timed out\n");
+        return;
+    }
+    free(app->server_search.responses);
+    app_init_lobby(app, app->server_search.udp_socket, tcp_buffer, server_name, accepted_event.accept.id);
 }
 
 void app_server_search_process_header(struct App *self) {

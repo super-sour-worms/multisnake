@@ -4,6 +4,11 @@
     #include <sys/types.h>
     #include <stdint.h>
     #include <raylib.h>
+
+    #include "../../deps/clay/clay.h"
+
+    #include "layout-server-search.c"
+    #include "../network/protocol-tcp.c"
 #endif
 
 
@@ -23,6 +28,7 @@ struct App {
     enum AppType {
         AT_MAIN_MENU,
         AT_SERVER_SEARCH,
+        AT_LOBBY,
         AT_EXIT,
     } type;
 
@@ -37,9 +43,16 @@ struct App {
         struct ServerSearchResponse *responses;
         double last_broadcast_time;
     } server_search;
+    struct AppLobby {
+        int udp_socket;
+        struct TCPBuffer tcp_buffer;
+        char server_name[32];
+        size_t self_id;
+    } lobby;
 };
 
 
-void app_init_main_menu(struct App *self);
-void app_init_server_search(struct App *self, int udp_socket);
-void app_init_exit(struct App *self);
+void app_init_main_menu(struct App *);
+void app_init_server_search(struct App *, int);
+void app_init_lobby(struct App *, int, struct TCPBuffer, char [32], size_t);
+void app_init_exit(struct App *);

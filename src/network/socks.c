@@ -17,7 +17,7 @@
     #include <errno.h>
 #else
     #include <stdint.h>
-    // i will never support windows i will never support windows i will never support windows i will never support win
+    // i will never support windows i will never support windows i will never support windows i will never support wind
     #define NOGDICAPMASKS
     #define NOVIRTUALKEYCODES
     #define NOWINMESSAGES
@@ -96,6 +96,14 @@ void socks_destroy() {
 }
 
 // Address
+bool socks_address_from_socket(const int handle, struct sockaddr_in *addr) {
+    socklen_t len = sizeof(struct sockaddr_in);
+    if (getsockname(handle, (struct sockaddr *) addr, &len) < 0) {
+        return false;
+    }
+    return true;
+}
+
 struct sockaddr_in socks_address_from_ip4(const uint32_t addr, const uint16_t port) {
     return (struct sockaddr_in) {
         .sin_family = AF_INET,
@@ -104,7 +112,7 @@ struct sockaddr_in socks_address_from_ip4(const uint32_t addr, const uint16_t po
     };
 }
 
-uint32_t socks_address_get_ip4_int(const struct sockaddr_in addr) {
+uint32_t socks_address_ip4_as_int(const struct sockaddr_in addr) {
     if (addr.sin_family != AF_INET) {
         fprintf(stderr, "socks.c: socks_address_get_ip4_int(): address is not IPv4\n");
         return 0;
@@ -112,7 +120,7 @@ uint32_t socks_address_get_ip4_int(const struct sockaddr_in addr) {
     return ntohl(addr.sin_addr.s_addr);
 }
 
-bool socks_address_get_ip4_str(const struct sockaddr_in addr, char *dest) {
+bool socks_address_ip4_as_str(const struct sockaddr_in addr, char *dest) {
     if (addr.sin_family != AF_INET) {
         fprintf(stderr, "socks.c: socks_address_get_ip4_str(): address is not IPv4\n");
         return false;
@@ -168,7 +176,6 @@ bool socks_set_nonblocking(const int handle) {
         return true;
     #endif
 }
-
 
 // TCP
 struct Connection {
@@ -465,7 +472,8 @@ bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketDat
             }
             struct sockaddr_in *curr_addr_in = (struct sockaddr_in *) curr_address->ifa_addr;
             packet.addr = *curr_addr_in;
-            packet.addr.sin_addr.s_addr |= ~curr_addr_in->sin_addr.s_addr;
+            struct sockaddr_in *netmask = (struct sockaddr_in *) curr_address->ifa_netmask;
+            packet.addr.sin_addr.s_addr |= ~netmask->sin_addr.s_addr;
             packet.addr.sin_port = htons(port);
             if (!socks_udp_send(handle, &packet)) {
                 success = false;

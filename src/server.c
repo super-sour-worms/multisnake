@@ -64,8 +64,17 @@ bool server_accept_connection(struct Server *server, struct Connection *conn) {
     char *message;
     for (int i = 0; i < 50; i++) {
         if ((message = protocol_tcp_buffer_get_message(&client.client_tcp_buffer)) != NULL) {
-            sscanf(message, "udp_port=%hu\n", &client.client_udp_addr.sin_port);
+            int buf_advance;
+            if (sscanf(message, "udp_port=%hu\nname=%n", &client.client_udp_addr.sin_port, &buf_advance) != 1) {
+                fprintf(stderr, "server_accept_connection(): failed to parse connection request\n");
+                return false;
+            }
             client.client_udp_addr.sin_port = htons(client.client_udp_addr.sin_port);
+            char *name_end = strstr(message + buf_advance, "\n");
+            if (name_end - (message + buf_advance) > 31) {
+                fprintf(stderr, "server_accept_connection: client name is too long\n");
+                return false;
+            }
             struct StCEvent accept_event = {
                 .type = SCET_ACCEPT,
                 .accept.id = server->client_num,
@@ -73,9 +82,9 @@ bool server_accept_connection(struct Server *server, struct Connection *conn) {
             if (protocol_stc_send_event(server->udp_socket, client.client_udp_addr, accept_event)) {
                 struct StCEvent connected_event = {
                     .type = SCET_CONNECTED,
-                    .connected.name = "player name placeholder",
                     .connected.id = accept_event.accept.id,
                 };
+                memcpy(connected_event.connected.name, message + buf_advance, name_end - (message + buf_advance));
                 for (size_t j = 0; j < server->client_num; j++) {
                     protocol_stc_send_event(server->udp_socket, server->clients[j].client_udp_addr, connected_event);
                 }
