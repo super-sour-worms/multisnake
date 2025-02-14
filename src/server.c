@@ -4,6 +4,8 @@
 #define TARGET_TICK_SYNC_TIME 1 / 10.0
 
 #include <time.h>
+
+#define MAIN
 #include "network/socks.c"
 #include "snake.c"
 #include "network/protocol-udp.c"
@@ -208,6 +210,7 @@ int main() {
                     struct StCEvent resp_event = {
                         .type = SCET_IDENTIFICATION,
                         .identification.id = server.id,
+                        .identification.time = event.server_search.time,
                     };
                     strcpy(resp_event.identification.name, server.name);
                     protocol_stc_send_event(server.udp_socket, event.address, resp_event);

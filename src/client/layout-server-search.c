@@ -17,9 +17,9 @@
 
 
 void app_server_search_broadcast(struct App *self) {
-    struct CtSEvent event = { .type = CSET_SERVER_SEARCH };
+    struct CtSEvent event = { .type = CSET_SERVER_SEARCH, .server_search.time = GetTime() };
     protocol_cts_broadcast_event(self->server_search.udp_socket, SERVER_PORT, event);
-    self->server_search.last_broadcast_time = GetTime();
+    self->server_search.last_broadcast_time = event.server_search.time;
 }
 
 void app_server_search_recieve_responses(struct App *self) {

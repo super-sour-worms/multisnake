@@ -1,11 +1,15 @@
-#define PROTOCOL_VERSION 2
+#define PROTOCOL_VERSION (uint8_t) -127
 #define SERVER_PORT 7413
 
 
-#include <stddef.h>
 #include <string.h>
-// #include "socks.c" // DEBUG
-// #include "../snake.c" // DEBUG
+#include <math.h>
+#include <stddef.h>
+#ifndef MAIN
+    #define MAIN
+    #include "socks.c"
+    #include "../snake.c"
+#endif
 
 
 // Serialization
@@ -71,6 +75,18 @@ void apple_deserialize(const char *src, struct Apple *dst) {
     dst->color = src[4];
 }
 
+void time_serialize(double time, char *dest) {
+    uint32_t whole_secs = floor(time);
+    uint32_t nano_secs = (time - floor(time)) * 1e9;
+    *(uint32_t *) &dest[0] = whole_secs;
+    *(uint32_t *) &dest[4] = nano_secs;
+}
+
+void time_deserialize(const char *src, double *dest) {
+    *dest = *(uint32_t *) &src[0];
+    *dest += *(uint32_t *) &src[4] / 1e9;
+}
+
 
 // Client to Server
 enum CtSEventType {
@@ -84,6 +100,9 @@ struct CtSEvent {
     struct sockaddr_in address;
     enum CtSEventType type;
     union {
+        struct CtSEventServerSearch {
+            double time;
+        } server_search;
         struct CtSEventChangeDir {
             enum Dir dir;
         } change_dir;
@@ -100,7 +119,8 @@ bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketDat
     switch (event.type) {
         case CSET_SERVER_SEARCH: // 0x00
             data->buf[1] = 0x00;
-            data->buf_len = 2;
+            time_serialize(event.server_search.time, &data->buf[2]);
+            data->buf_len = 10;
             break;
         case CSET_READY: // 0x10
             if (event.ready.ready != false && event.ready.ready != true) {
@@ -132,6 +152,10 @@ bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEven
     }
     switch (packet->data.buf[1]) {
         case 0x00: // Server Search
+            if (packet->data.buf_len < 10) {
+                return false;
+            }
+            time_deserialize(&packet->data.buf[2], &event->server_search.time);
             event->type = CSET_SERVER_SEARCH;
             break;
         case 0x10: // Ready
@@ -216,6 +240,7 @@ struct StCEvent {
         struct StCEventIdentification {
             char name[32];
             uint32_t id;
+            double time;
         } identification;
         struct StCEventAccept {
             uint8_t id;
@@ -257,7 +282,8 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             memcpy(&data->buf[2], event.identification.name, 32);
             data->buf[33] = '\0';
             *(uint32_t *) &data->buf[34] = htonl(event.identification.id);
-            data->buf_len = 42;
+            time_serialize(event.identification.time, &data->buf[42]);
+            data->buf_len = 50;
             break;
         case SCET_ACCEPT: // 0x01
             data->buf[1] = 0x01;
@@ -321,12 +347,13 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
     }
     switch (packet->data.buf[1]) {
         case 0x00: // Identification
-            if (packet->data.buf_len < 42) {
+            if (packet->data.buf_len < 50) {
                 return false;
             }
             memcpy(event->identification.name, &packet->data.buf[2], 32);
             event->identification.name[31] = '\0';
             event->identification.id = htonl(*(uint32_t *) &packet->data.buf[34]);
+            time_deserialize(&packet->data.buf[42], &event->identification.time);
             event->type = SCET_IDENTIFICATION;
             break;
         case 0x01: // Accept
