@@ -4,10 +4,11 @@
 
     #include <raylib.h>
     #include <raymath.h>
+    #include <netinet/in.h>
     #include "../../deps/clay/clay.h"
     #include "../../deps/clay/clay_renderer_raylib.c"
 
-    #include <netinet/in.h>
+    #include "../network/protocol-tcp.c"
     #include "client.h"
 #endif
 
@@ -20,6 +21,7 @@
 #define COLOR_BLACK (Clay_Color) { 0, 0, 0, 255 }
 #define COLOR_BACKGROUND_WHITE (Clay_Color) { 240, 240, 240, 255 }
 #define COLOR_WHITE (Clay_Color) { 255, 255, 255, 255 }
+#define COLOR_LIGHT_GRAY (Clay_Color) { 180, 180, 180, 255 }
 #define COLOR_GRAY (Clay_Color) { 120, 120, 120, 255 }
 #define COLOR_ACENT_RED (Clay_Color) { 240, 20, 40, 255 }
 #define COLOR_ACENT_BLUE (Clay_Color) { 80, 40, 255, 255 }
@@ -154,7 +156,9 @@ void process_little_button(struct LittleButton button, HoverCallback *hover_call
         .cornerRadius = CLAY_CORNER_RADIUS(4),
         .layout.padding = { 8, 8, 2, 2 },
     }) {
-        Clay_OnHover(hover_callback, usr_data);
+        if (hover_callback != NULL) {
+            Clay_OnHover(hover_callback, usr_data);
+        }
         CLAY_TEXT(button.text, CLAY_TEXT_CONFIG({
             .fontId = FONT_ID_MAIN32,
             .fontSize = 20,
@@ -178,7 +182,9 @@ void process_button(struct Button button, HoverCallback *hover_callback, intptr_
         .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_BOTTOM },
         .layout.sizing.height = button.size,
     }) {
-        Clay_OnHover(hover_callback, usr_data);
+        if (hover_callback != NULL) {
+            Clay_OnHover(hover_callback, usr_data);
+        }
         is_active = is_active || Clay_Hovered();
         bool is_pressed = Clay_Hovered() && IsMouseButtonDown(0);
         Clay_Color hover_base_color = is_active ? color_brighter(button.color, 0.1) : button.color;

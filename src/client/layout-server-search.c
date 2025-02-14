@@ -56,7 +56,7 @@ void app_server_search_back_button_callback(Clay_ElementId id, Clay_PointerData 
     }
     struct App *app = (struct App *) usr_data;
     socks_udp_destroy(app->server_search.udp_socket);
-    app->type = AT_MAIN_MENU;
+    free(app->server_search.responses);
     app_init_main_menu(app);
 }
 
@@ -150,15 +150,15 @@ void app_server_search_process_header(struct App *self) {
             struct LittleButton manual_button = {
                 .id = CLAY_ID("ManualButton"),
                 .text = CLAY_STRING("connect manually"),
-                .color = COLOR_WHITE,
+                .color = COLOR_LIGHT_GRAY,
             };
             struct LittleButton host_button = {
                 .id = CLAY_ID("HostButton"),
                 .text = CLAY_STRING("host"),
-                .color = COLOR_WHITE,
+                .color = COLOR_LIGHT_GRAY,
             };
-            process_little_button(manual_button, app_server_search_back_button_callback, (intptr_t) self);
-            process_little_button(host_button, app_server_search_back_button_callback, (intptr_t) self);
+            process_little_button(manual_button, NULL, (intptr_t) self);
+            process_little_button(host_button, NULL, (intptr_t) self);
         }
     }
 }
