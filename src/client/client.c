@@ -1,12 +1,9 @@
-#include <raylib.h>
-#include <raymath.h>
 #include <stdint.h>
 #if PLATFORM == PLATFORM_UNIX
     #include "../../deps/raylib-5.5_linux_amd64/include/raylib.h"
 #else
     #include "../../deps/raylib-5.5_win64_mingw-w64/include/raylib.h"
 #endif
-
 #define CLAY_IMPLEMENTATION
 #include "../../deps/clay/clay.h"
 #include "../../deps/clay/clay_renderer_raylib.c"
@@ -19,10 +16,27 @@
 #include "client.h"
 
 
+void config_init(struct AppConfig *config) {
+    *config = (struct AppConfig) {
+        .target_ping_time = 5,
+    };
+}
+
+
 void app_init_main_menu(struct App *self) {
     self->type = AT_MAIN_MENU;
     self->main_menu = (struct AppMainMenu) {
         .active_button = -1,
+    };
+}
+
+void app_init_server_search(struct App *self, int udp_socket) {
+    self->type = AT_SERVER_SEARCH;
+    self->server_search = (struct AppServerSearch) {
+        .udp_socket = udp_socket,
+        .responses_number = 0,
+        .responses = malloc(0),
+        .last_broadcast_time = GetFrameTime() - self->config.target_ping_time,
     };
 }
 
@@ -37,21 +51,23 @@ void app_init_exit(struct App *self) {
 void app_mainloop(struct App *self) {
     while (!WindowShouldClose()) {
         Clay_SetLayoutDimensions((Clay_Dimensions) { GetScreenWidth(), GetScreenHeight() });
+        Vector2 mouse_position = GetMousePosition();
+        Clay_SetPointerState((Clay_Vector2) { mouse_position.x, mouse_position.y }, IsMouseButtonDown(0));
+        Vector2 scroll_delta = GetMouseWheelMoveV();
+        Clay_UpdateScrollContainers(true, (Clay_Vector2) { scroll_delta.x, scroll_delta.y }, GetFrameTime());
+        freeing_query_free(&freeing_query);
         switch (self->type) {
             case AT_MAIN_MENU:
                 app_update_as_main_menu(self);
                 break;
-            // case AT_SERVER_SEARCH:
-            //     app_update_as_server_search(self);
-            //     break;
+            case AT_SERVER_SEARCH:
+                app_update_as_server_search(self);
+                break;
             case AT_EXIT:
                 freeing_query_free(&freeing_query);
                 return;
                 break;
             }
-        Vector2 mouse_position = GetMousePosition();
-        Clay_SetPointerState((Clay_Vector2) { mouse_position.x, mouse_position.y }, IsMouseButtonDown(0));
-        freeing_query_free(&freeing_query);
     }
 }
 
@@ -65,6 +81,7 @@ int main() {
 
     struct App self;
     app_init_main_menu(&self);
+    config_init(&self.config);
     self.fonts[FONT_ID_MAIN16] = LoadFontEx("resources/good-matcha-font/good-matcha.otf", 16, NULL, 0);
     SetTextureFilter(self.fonts[FONT_ID_MAIN16].texture, TEXTURE_FILTER_TRILINEAR);
     self.fonts[FONT_ID_MAIN32] = LoadFontEx("resources/good-matcha-font/good-matcha.otf", 32, NULL, 0);
@@ -72,6 +89,7 @@ int main() {
     self.fonts[FONT_ID_MAIN64] = LoadFontEx("resources/good-matcha-font/good-matcha.otf", 64, NULL, 0);
     SetTextureFilter(self.fonts[FONT_ID_MAIN64].texture, TEXTURE_FILTER_TRILINEAR);
     Clay_SetMeasureTextFunction(Raylib_MeasureText, self.fonts);
+    Clay_SetPointerState((Clay_Vector2) { 0, 0 }, false);
     app_mainloop(&self);
     return 0;
 }

@@ -21,12 +21,15 @@ void app_main_menu_button_actions(Clay_ElementId id, intptr_t usr_data) {
     if (id.id == CLAY_ID("button-singeplayer").id) {
         printf("single!\n");
     } else if (id.id == CLAY_ID("button-multiplayer").id) {
+        int sock = socks_udp_new(0);
+        socks_udp_allow_broadcast(sock);
+        socks_set_nonblocking(sock);
+        app_init_server_search(app, sock);
         printf("multi!\n");
     } else if (id.id == CLAY_ID("button-settings").id) {
         printf("settings!\n");
     } else if (id.id == CLAY_ID("button-exit").id) {
         app_init_exit(app);
-        printf("exit!\n");
     } else {
         fprintf(stderr, "app_main_menu_button_actions(): cannot match id \"%s\"\n", id.stringId.chars);
     }
@@ -73,19 +76,23 @@ void app_update_as_main_menu(struct App *self) {
                 struct Button buttons[] = {{
                     .id = CLAY_ID("button-singeplayer"),
                     .text = CLAY_STRING("singleplayer"),
-                    .color = COLOR_ACENT_BLUE,
+                    .color = COLOR_GRAY,
+                    .size = 64,
                 }, {
                     .id = CLAY_ID("button-multiplayer"),
                     .text = CLAY_STRING("multiplayer"),
                     .color = COLOR_ACENT_BLUE,
+                    .size = 64,
                 }, {
                     .id = CLAY_ID("button-settings"),
                     .text = CLAY_STRING("settings"),
-                    .color = COLOR_ACENT_BLUE,
+                    .color = COLOR_GRAY,
+                    .size = 48,
                 }, {
                     .id = CLAY_ID("button-exit"),
                     .text = CLAY_STRING("exit"),
                     .color = COLOR_ACENT_RED,
+                    .size = 48,
                 }};
                 struct ButtonsContainer *container = malloc(
                     sizeof(struct ButtonsContainer) + 4 * sizeof(struct Button)

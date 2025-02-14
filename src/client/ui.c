@@ -1,4 +1,5 @@
 #ifndef MAIN
+    #define MAIN
     #include <stdint.h>
 
     #include <raylib.h>
@@ -126,13 +127,47 @@ Clay_Color color_brighter(Clay_Color color, float percent) {
     return color;
 }
 
+Clay_Color color_transparenter(Clay_Color color, float percent) {
+    color.a = Clamp(color.a + percent * 255, 0, 255);
+    return color;
+}
+
 
 typedef void HoverCallback(Clay_ElementId, Clay_PointerData, intptr_t);
+
+
+struct LittleButton {
+    Clay_ElementId id;
+    Clay_String text;
+    Clay_Color color;
+};
+
+void process_little_button(struct LittleButton button, HoverCallback *hover_callback, intptr_t usr_data) {
+    CLAY({
+        .id = button.id,
+        .layout.layoutDirection = CLAY_TOP_TO_BOTTOM,
+        .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER },
+        .border.width = CLAY_BORDER_OUTSIDE(2),
+        .border.color =
+            Clay_Hovered() ? color_transparenter(button.color, -0.25) : color_transparenter(button.color, -0.5),
+        .cornerRadius = CLAY_CORNER_RADIUS(4),
+        .layout.padding = { 8, 8, 2, 2 },
+    }) {
+        Clay_OnHover(hover_callback, usr_data);
+        CLAY_TEXT(button.text, CLAY_TEXT_CONFIG({
+            .fontId = FONT_ID_MAIN32,
+            .fontSize = 20,
+            .textColor = Clay_Hovered() ? color_brighter(button.color, 0.1) : button.color,
+        }));
+    }
+}
+
 
 struct Button {
     Clay_ElementId id;
     Clay_String text;
     Clay_Color color;
+    uint16_t size;
 };
 
 void process_button(struct Button button, HoverCallback *hover_callback, intptr_t usr_data, bool is_active) {
@@ -140,6 +175,7 @@ void process_button(struct Button button, HoverCallback *hover_callback, intptr_
         .id = button.id,
         .layout.layoutDirection = CLAY_TOP_TO_BOTTOM,
         .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_BOTTOM },
+        .layout.sizing.height = button.size,
     }) {
         Clay_OnHover(hover_callback, usr_data);
         is_active = is_active || Clay_Hovered();
@@ -155,17 +191,17 @@ void process_button(struct Button button, HoverCallback *hover_callback, intptr_
             .layout.padding = { 0, 0, 0, (is_active ? 0 : 4) + (is_pressed ? 0 : 4) },
             .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_TOP },
             .layout.layoutDirection = CLAY_TOP_TO_BOTTOM,
-            .cornerRadius = CLAY_CORNER_RADIUS(8),
+            .cornerRadius = CLAY_CORNER_RADIUS((float) button.size / 8),
         }) {
             CLAY({
                 .backgroundColor = hover_base_color,
-                .layout.padding = { 16, 16, 8, 8 },
+                .layout.padding = { button.size / 4, button.size / 4, button.size / 8, button.size / 8 },
                 .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER },
-                .cornerRadius = CLAY_CORNER_RADIUS(8),
+                .cornerRadius = CLAY_CORNER_RADIUS((float) button.size / 8),
             }) {
                 CLAY_TEXT(button.text, CLAY_TEXT_CONFIG({
                     .fontId = FONT_ID_MAIN32,
-                    .fontSize = 32,
+                    .fontSize = button.size / 2,
                     .textColor = COLOR_WHITE,
                 }));
             }
@@ -216,24 +252,15 @@ void process_buttons_container(struct ButtonsContainer *container, ButtonCallbac
     if (IsKeyPressed(KEY_ENTER)) {
         callback(container->buttons[*active_index].id, usr_data);
     }
-    CLAY({
-        .layout = {
-            .sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
-            .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER },
-            .layoutDirection = CLAY_TOP_TO_BOTTOM,
-            .childGap = 8,
-        },
-    }) {
-        for (size_t i = 0; i < container->buttons_number; i++) {
-            struct WrappedCallback *wrapped_data = malloc(sizeof(struct WrappedCallback));
-            freeing_query_add(&freeing_query, wrapped_data);
-            *wrapped_data = (struct WrappedCallback) {
-                .callback = callback,
-                .usr_data = usr_data,
-                .active_index = active_index,
-            };
-            process_button(container->buttons[i], &buttons_container_hover_callback, (intptr_t) wrapped_data,
-                           i == *active_index);
-        }
+    for (size_t i = 0; i < container->buttons_number; i++) {
+        struct WrappedCallback *wrapped_data = malloc(sizeof(struct WrappedCallback));
+        freeing_query_add(&freeing_query, wrapped_data);
+        *wrapped_data = (struct WrappedCallback) {
+            .callback = callback,
+            .usr_data = usr_data,
+            .active_index = active_index,
+        };
+        process_button(container->buttons[i], &buttons_container_hover_callback, (intptr_t) wrapped_data,
+                       i == *active_index);
     }
 }
