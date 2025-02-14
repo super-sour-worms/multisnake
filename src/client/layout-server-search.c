@@ -32,12 +32,12 @@ void app_server_search_recieve_responses(struct App *self) {
     if (event.type != SCET_IDENTIFICATION) {
         return;
     }
-    // for (size_t i = 0; i < self->server_search.responses_number; i++) {
-    //     if (self->server_search.responses[i].id == event.identification.id) {
-    //         self->server_search.responses[i].ping_time = response_time - event.identification.time;
-    //         return;
-    //     }
-    // }
+    for (size_t i = 0; i < self->server_search.responses_number; i++) {
+        if (self->server_search.responses[i].id == event.identification.id) {
+            self->server_search.responses[i].ping_time = response_time - event.identification.time;
+            return;
+        }
+    }
     struct ServerSearchResponse response = {
         .id = event.identification.id,
         .address = event.address,
@@ -132,8 +132,6 @@ void app_server_search_process_table(struct App *self) {
         .layout.layoutDirection = CLAY_TOP_TO_BOTTOM,
         .layout.childAlignment.y = CLAY_ALIGN_Y_TOP,
         .scroll.vertical = true,
-        // .border.width = { 0, 0, 0, 0, 1},
-        // .border.color = COLOR_GRAY,
     }) {
         for (size_t i = 0; i < self->server_search.responses_number; i++) {
             struct ServerSearchResponse response = self->server_search.responses[i];
@@ -142,6 +140,8 @@ void app_server_search_process_table(struct App *self) {
                 .layout.childAlignment.y = CLAY_ALIGN_Y_CENTER,
                 .layout.padding = { 16, 16, 8, 8 },
                 .layout.childGap = 16,
+                .border.width = { 0, 0, 0, 2, 0, },
+                .border.color = COLOR_GRAY,
             }) {
                 struct Button connect_button = {
                     .color = COLOR_ACENT_BLUE,
@@ -156,7 +156,7 @@ void app_server_search_process_table(struct App *self) {
                         .chars = malloc(32),
                     };
                     memcpy((char *) server_name.chars, response.name, 32);
-                    // TODO free name
+                    freeing_query_add(&freeing_query, (void *) server_name.chars);
                     CLAY_TEXT(server_name, CLAY_TEXT_CONFIG({
                         .textColor = COLOR_BLACK,
                         .fontId = 1,
