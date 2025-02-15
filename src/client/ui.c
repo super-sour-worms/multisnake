@@ -19,6 +19,7 @@
 
 
 #define COLOR_BLACK (Clay_Color) { 0, 0, 0, 255 }
+#define COLOR_LIGHT_BLACK (Clay_Color) { 16, 16, 16, 255 }
 #define COLOR_BACKGROUND_WHITE (Clay_Color) { 240, 240, 240, 255 }
 #define COLOR_WHITE (Clay_Color) { 255, 255, 255, 255 }
 #define COLOR_LIGHT_GRAY (Clay_Color) { 180, 180, 180, 255 }

@@ -35,7 +35,7 @@ void app_server_search_recieve_responses(struct App *self) {
             return;
         }
     }
-    struct ServerSearchResponse response = {
+    struct AppServerSearchResponse response = {
         .id = event.identification.id,
         .address = event.address,
         .ping_time = response_time - event.identification.time,
@@ -44,7 +44,7 @@ void app_server_search_recieve_responses(struct App *self) {
     memcpy(response.name, event.identification.name, 32);
     self->server_search.responses = realloc(
         self->server_search.responses,
-        sizeof(struct ServerSearchResponse) * (self->server_search.responses_number + 1)
+        sizeof(struct AppServerSearchResponse) * (self->server_search.responses_number + 1)
     );
     self->server_search.responses[self->server_search.responses_number] = response;
     self->server_search.responses_number += 1;
@@ -66,12 +66,13 @@ void app_server_search_connect_callback(Clay_ElementId id, Clay_PointerData poin
     }
     struct App *app = (struct App *) usr_data;
     printf("connecting...\n");
+    struct AppLobbyServer server;
     struct sockaddr_in *server_addr = NULL;
-    char server_name[32];
     for (size_t i = 0; i < app->server_search.responses_number; i++) {
         if (id.id == CLAY_IDI("ConnectButton", i).id) {
             server_addr = &app->server_search.responses[i].address;
-            memcpy(server_name, app->server_search.responses[i].name, 32);
+            memcpy(server.name, app->server_search.responses[i].name, 32);
+            server.address = *server_addr;
         }
     }
     if (server_addr == NULL) {
@@ -105,7 +106,7 @@ void app_server_search_connect_callback(Clay_ElementId id, Clay_PointerData poin
         return;
     }
     free(app->server_search.responses);
-    app_init_lobby(app, app->server_search.udp_socket, tcp_buffer, server_name, accepted_event.accept.id);
+    app_init_lobby(app, app->server_search.udp_socket, tcp_buffer, server, accepted_event.accept.id);
 }
 
 void app_server_search_process_header(struct App *self) {
@@ -171,7 +172,7 @@ void app_server_search_process_table(struct App *self) {
         .scroll.vertical = true,
     }) {
         for (size_t i = 0; i < self->server_search.responses_number; i++) {
-            struct ServerSearchResponse response = self->server_search.responses[i];
+            struct AppServerSearchResponse response = self->server_search.responses[i];
             CLAY({
                 .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_FIXED(48) },
                 .layout.childAlignment.y = CLAY_ALIGN_Y_CENTER,
@@ -195,7 +196,7 @@ void app_server_search_process_table(struct App *self) {
                     memcpy((char *) server_name.chars, response.name, 32);
                     freeing_query_add(&freeing_query, (void *) server_name.chars);
                     CLAY_TEXT(server_name, CLAY_TEXT_CONFIG({
-                        .textColor = COLOR_BLACK,
+                        .textColor = COLOR_LIGHT_BLACK,
                         .fontId = 1,
                         .fontSize = 24,
                     }));
@@ -226,7 +227,7 @@ void app_update_as_server_search(struct App *self) {
         }) {
             if (self->server_search.responses_number == 0) {
                 CLAY_TEXT(CLAY_STRING("looking for servers.."), CLAY_TEXT_CONFIG({
-                    .textColor = COLOR_GRAY,
+                    .textColor = COLOR_LIGHT_BLACK,
                     .fontId = FONT_ID_MAIN64,
                     .fontSize = 48,
                 }));

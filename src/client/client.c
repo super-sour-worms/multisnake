@@ -41,14 +41,16 @@ void app_init_server_search(struct App *self, int udp_socket) {
     };
 }
 
-void app_init_lobby(struct App *self, int udp_socket, struct TCPBuffer tcp_buffer, char server_name[32],
+void app_init_lobby(struct App *self, int udp_socket, struct TCPBuffer tcp_buffer, struct AppLobbyServer server,
                     size_t self_id) {
     self->type = AT_LOBBY;
     self->lobby = (struct AppLobby) {
         .udp_socket = udp_socket,
         .tcp_buffer = tcp_buffer,
-        .server_name = *server_name,
+        .server = server,
         .self_id = self_id,
+        .clients_num = 0,
+        .clients = malloc(0),
     };
 }
 
@@ -59,6 +61,7 @@ void app_init_exit(struct App *self) {
 #include "ui.c"
 #include "layout-main-menu.c"
 #include "layout-server-search.c"
+#include "layout-lobby.c"
 
 void app_mainloop(struct App *self) {
     while (!WindowShouldClose()) {
@@ -76,7 +79,7 @@ void app_mainloop(struct App *self) {
                 app_update_as_server_search(self);
                 break;
             case AT_LOBBY:
-                printf("lobby");
+                app_update_as_lobby(self);
                 break;
             case AT_EXIT:
                 freeing_query_free(&freeing_query);

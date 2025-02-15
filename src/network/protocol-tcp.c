@@ -1,8 +1,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
-// #include "socks.c" // DEBUG
-// #include "../snake.c" // DEBUG
+#include <stdbool.h>
+#ifndef MAIN
+    #define MAIN
+    #include "socks.c"
+    #include "../snake.c"
+#endif
 
 
 struct TCPBuffer {
@@ -93,7 +97,7 @@ struct ServerClient {
 
 bool protocol_send_lobby_state(size_t client_num, const struct ServerClient *clients, int tcp_socket) {
     char buffer[2048];
-    sprintf(buffer, "clients_num=%zu\nclient_names=[\n", client_num);
+    sprintf(buffer, "lobby_sync:\nclients_num=%zu\nclient_names=[\n", client_num);
     for (size_t i = 0; i < client_num; i++) {
         sprintf(buffer + strlen(buffer), "%s\n", "player name placeholder");
     }

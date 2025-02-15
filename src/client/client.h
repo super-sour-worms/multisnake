@@ -12,16 +12,39 @@
 #endif
 
 
-struct ServerSearchResponse {
-    uint32_t id;
-    struct sockaddr_in address;
-    double ping_time;
-    char name[32];
-    size_t player_number;
-};
-
 struct AppConfig {
     double target_ping_time;
+};
+
+struct AppMainMenu {
+    ssize_t active_button;
+};
+
+struct AppServerSearch {
+    int udp_socket;
+    size_t responses_number;
+    struct AppServerSearchResponse {
+        uint32_t id;
+        struct sockaddr_in address;
+        double ping_time;
+        char name[32];
+        size_t player_number;
+    } *responses;
+    double last_broadcast_time;
+};
+
+struct AppLobby {
+    struct AppLobbyServer {
+        char name[32];
+        struct sockaddr_in address;
+    } server;
+    int udp_socket;
+    struct TCPBuffer tcp_buffer;
+    size_t clients_num, self_id;
+    struct AppLobbyClient {
+        char name[32];
+        bool ready;
+    } *clients;
 };
 
 struct App {
@@ -34,25 +57,13 @@ struct App {
 
     Font fonts[3];
     struct AppConfig config;
-    struct AppMainMenu {
-        ssize_t active_button;
-    } main_menu;
-    struct AppServerSearch {
-        int udp_socket;
-        size_t responses_number;
-        struct ServerSearchResponse *responses;
-        double last_broadcast_time;
-    } server_search;
-    struct AppLobby {
-        int udp_socket;
-        struct TCPBuffer tcp_buffer;
-        char server_name[32];
-        size_t self_id;
-    } lobby;
+    struct AppMainMenu main_menu;
+    struct AppServerSearch server_search;
+    struct AppLobby lobby;
 };
 
 
 void app_init_main_menu(struct App *);
 void app_init_server_search(struct App *, int);
-void app_init_lobby(struct App *, int, struct TCPBuffer, char [32], size_t);
+void app_init_lobby(struct App *, int, struct TCPBuffer, struct AppLobbyServer, size_t);
 void app_init_exit(struct App *);
