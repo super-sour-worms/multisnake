@@ -52,15 +52,15 @@ void app_multiplayer_draw_game(struct App *self) {
     int max_world_dim = MAX(game.world_size.x, game.world_size.y);
     int min_screen_dim = MIN(field_rect.width, field_rect.height);
     int cell_size = min_screen_dim / max_world_dim;
-    Vector2 unused_space = {
-        field_rect.width - game.world_size.x * cell_size,
-        field_rect.height - game.world_size.y * cell_size
-    };
+    Vector2 field_size = { game.world_size.x * cell_size, game.world_size.y * cell_size };
+    Vector2 unused_space = { field_rect.width - field_size.x, field_rect.height - field_size.y };
     Vec2i16 offset = { field_rect.x + unused_space.x / 2, field_rect.y + unused_space.y / 2 };
+    Vector2 raylib_offset = { offset.x, offset.y };
+    DrawRectangleV(raylib_offset, field_size,  color_raylib_from_clay(COLOR_LIGHT_GRAY));
     for (int x = 0; x < game.world_size.x; x++) {
         for (int y = 0; y < game.world_size.y; y++) {
             Rectangle rect = app_multiplayer_get_cell_rect((Vec2i16) { x, y }, offset, cell_size);
-            DrawRectangleRec((Rectangle){rect.x, rect.y, rect.width - 1, rect.height - 1}, RAYWHITE);
+            DrawRectangleRec((Rectangle) { rect.x, rect.y, rect.width - 1, rect.height - 1 }, color_raylib_from_clay(COLOR_BACKGROUND_WHITE));
         }
     }
     for (size_t i = 0; i < game.snake_num; i++) {
@@ -205,7 +205,7 @@ void app_update_as_multiplayer(struct App *self) {
         .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
         .layout.childAlignment.x = CLAY_ALIGN_X_RIGHT,
         .layout.layoutDirection = CLAY_TOP_TO_BOTTOM,
-        .backgroundColor = COLOR_BACKGROUND_WHITE,
+        .backgroundColor = COLOR_BLACK,
     }) {
         CLAY({
             .id = CLAY_ID("GameField"),
