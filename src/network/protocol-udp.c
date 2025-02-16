@@ -156,7 +156,7 @@ bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketDat
 bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
     event->address = packet->addr;
     event->type = CSET_INVALID;
-    if (packet->data.buf_len < 2 || packet->data.buf[0] != (int8_t) PROTOCOL_VERSION) {
+    if (packet->data.buf_len < 2 || (int8_t) packet->data.buf[0] != PROTOCOL_VERSION) {
         return false;
     }
     switch (packet->data.buf[1]) {
@@ -369,7 +369,7 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
 bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent *event) {
     event->address = packet->addr;
     event->type = SCET_INVALID;
-    if (packet->data.buf_len < 2 || packet->data.buf[0] != (int8_t) PROTOCOL_VERSION) {
+    if (packet->data.buf_len < 2 || (int8_t) packet->data.buf[0] != PROTOCOL_VERSION) {
         return false;
     }
     switch (packet->data.buf[1]) {
