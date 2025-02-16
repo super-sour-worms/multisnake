@@ -15,7 +15,7 @@
 
 
 struct AppConfig {
-    double target_ping_time;
+    double target_ping_time, target_time_sync_time;
 };
 
 struct AppServer {
@@ -59,7 +59,7 @@ struct AppMultiplayer {
     size_t self_id;
     struct History history;
     uint16_t tick;
-    double last_tick_time;
+    double last_tick_time, last_time_sync_time;
 };
 
 struct App {

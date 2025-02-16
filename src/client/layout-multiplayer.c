@@ -1,7 +1,7 @@
 #ifndef MAIN
     #define MAIN
     #include <raylib.h>
-#include <stdint.h>
+    #include <stdint.h>
 
     #include "../../deps/clay/clay.h"
     #include "../../deps/clay/clay_renderer_raylib.c"
@@ -175,12 +175,14 @@ void app_update_as_multiplayer(struct App *self) {
     if (GetTime() - self->multiplayer.last_tick_time > TARGET_UPDATE_TIME) {
         self->multiplayer.tick += 1;
         self->multiplayer.last_tick_time = GetTime();
-        if (self->multiplayer.tick % 5 == 0) { // TODO config
-            struct CtSEvent event = {
-                .type = CSET_TIME_SYNC_REQ,
-                .time_sync_request.time = GetTime(),
-            };
-        }
+    }
+    if (GetTime() - self->multiplayer.last_time_sync_time > self->config.target_time_sync_time) {
+        struct CtSEvent event = {
+            .type = CSET_TIME_SYNC_REQ,
+            .time_sync_request.time = GetTime(),
+        };
+        protocol_cts_send_event(self->multiplayer.udp_socket, self->multiplayer.server.address, event);
+        self->multiplayer.last_time_sync_time = GetTime();
     }
     enum Dir dir;
     if (app_multiplayer_get_keyboard_dir(&dir)) {

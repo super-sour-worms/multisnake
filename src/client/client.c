@@ -20,6 +20,7 @@
 void config_init(struct AppConfig *config) {
     *config = (struct AppConfig) {
         .target_ping_time = 5,
+        .target_time_sync_time = 0.5,
     };
 }
 
