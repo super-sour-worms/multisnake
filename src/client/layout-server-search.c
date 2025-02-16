@@ -25,21 +25,29 @@ void app_server_search_recieve_responses(struct App *self) {
     if (!protocol_stc_recieve_event(self->server_search.udp_socket, &event)) {
         return;
     }
-    double response_time = GetTime();
     if (event.type != SCET_IDENTIFICATION) {
         return;
     }
+    double response_time = GetTime();
+    double ping_time = response_time - event.identification.time;
     for (size_t i = 0; i < self->server_search.responses_number; i++) {
-        if (self->server_search.responses[i].id == event.identification.id) {
-            self->server_search.responses[i].ping_time = response_time - event.identification.time;
+        if (self->server_search.responses[i].id != event.identification.id) {
+            continue;
+        }
+        self->server_search.responses[i].player_number = event.identification.players_num;
+        if (ping_time > self->server_search.responses[i].ping_time
+            && event.address.sin_addr.s_addr != self->server_search.responses[i].address.sin_addr.s_addr) {
             return;
         }
+        self->server_search.responses[i].ping_time = ping_time;
+        self->server_search.responses[i].address = event.address;
+        return;
     }
     struct AppServerSearchResponse response = {
         .id = event.identification.id,
         .address = event.address,
-        .ping_time = response_time - event.identification.time,
-        .player_number = 0,
+        .player_number = event.identification.players_num,
+        .ping_time = ping_time,
     };
     memcpy(response.name, event.identification.name, 32);
     self->server_search.responses = realloc(
@@ -181,25 +189,77 @@ void app_server_search_process_table(struct App *self) {
                 .border.width = { 0, 0, 0, 2, 0, },
                 .border.color = COLOR_GRAY,
             }) {
-                struct Button connect_button = {
-                    .color = COLOR_ACENT_BLUE,
-                    .id = CLAY_IDI("ConnectButton", i),
-                    .text = CLAY_STRING("connect"),
-                    .size = 32,
-                };
-                process_button(connect_button, app_server_search_connect_callback, (intptr_t) self, false);
-                CLAY() {
+                CLAY({
+                    .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
+                    .layout.childAlignment = { CLAY_ALIGN_X_LEFT, CLAY_ALIGN_Y_CENTER },
+                    .layout.childGap = 16
+                }) {
+                    struct Button connect_button = {
+                        .color = COLOR_ACENT_BLUE,
+                        .id = CLAY_IDI("ConnectButton", i),
+                        .text = CLAY_STRING("connect"),
+                        .size = 32,
+                    };
+                    process_button(connect_button, app_server_search_connect_callback, (intptr_t) self, false);
+                    char *player_num_chars = malloc(64);
+                    sprintf(player_num_chars, "%zu players", response.player_number);
+                    Clay_String player_num_string = {
+                        .length = strlen(player_num_chars),
+                        .chars = player_num_chars,
+                    };
+                    CLAY_TEXT(player_num_string, CLAY_TEXT_CONFIG({
+                        .textColor = COLOR_LIGHT_BLACK,
+                        .fontId = FONT_ID_MAIN32,
+                        .fontSize = 24,
+                    }));
+                    freeing_query_add(&freeing_query, (void *) player_num_string.chars);
+                }
+                CLAY({
+                    .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
+                    .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER },
+                }) {
                     Clay_String server_name = (Clay_String) {
                         .length = strlen(response.name),
                         .chars = malloc(32),
                     };
                     memcpy((char *) server_name.chars, response.name, 32);
-                    freeing_query_add(&freeing_query, (void *) server_name.chars);
                     CLAY_TEXT(server_name, CLAY_TEXT_CONFIG({
                         .textColor = COLOR_LIGHT_BLACK,
-                        .fontId = 1,
+                        .fontId = FONT_ID_MAIN32,
                         .fontSize = 24,
                     }));
+                    freeing_query_add(&freeing_query, (void *) server_name.chars);
+                }
+                CLAY({
+                    .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
+                    .layout.childAlignment = { CLAY_ALIGN_X_RIGHT, CLAY_ALIGN_Y_CENTER },
+                    .layout.childGap = 16,
+                }) {
+                    char *ping_chars = malloc(32);
+                    sprintf(ping_chars, "%.3fms", response.ping_time);
+                    Clay_String ping_string = (Clay_String) {
+                        .length = strlen(ping_chars),
+                        .chars = ping_chars,
+                    };
+                    CLAY_TEXT(ping_string, CLAY_TEXT_CONFIG({
+                        .textColor = COLOR_LIGHT_BLACK,
+                        .fontId = FONT_ID_MAIN32,
+                        .fontSize = 24,
+                    }));
+                    freeing_query_add(&freeing_query, (void *) ping_string.chars);
+
+                    char *ip_chars = malloc(32);
+                    socks_address_ip4_as_str(response.address, ip_chars);
+                    Clay_String ip_string = (Clay_String) {
+                        .length = strlen(ip_chars),
+                        .chars = ip_chars,
+                    };
+                    CLAY_TEXT(ip_string, CLAY_TEXT_CONFIG({
+                        .textColor = COLOR_LIGHT_BLACK,
+                        .fontId = FONT_ID_MAIN32,
+                        .fontSize = 24,
+                    }));
+                    freeing_query_add(&freeing_query, (void *) ip_string.chars);
                 }
             }
         }

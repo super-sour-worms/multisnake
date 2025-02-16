@@ -217,6 +217,7 @@ int main() {
                     struct StCEvent resp_event = {
                         .type = SCET_IDENTIFICATION,
                         .identification.id = server.id,
+                        .identification.players_num = server.client_num,
                         .identification.time = event.server_search.time,
                     };
                     strcpy(resp_event.identification.name, server.name);

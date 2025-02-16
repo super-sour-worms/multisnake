@@ -156,7 +156,7 @@ bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketDat
 bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
     event->address = packet->addr;
     event->type = CSET_INVALID;
-    if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
+    if (packet->data.buf_len < 2 || packet->data.buf[0] != (int8_t) PROTOCOL_VERSION) {
         return false;
     }
     switch (packet->data.buf[1]) {
@@ -259,6 +259,7 @@ struct StCEvent {
         struct StCEventIdentification {
             char name[32];
             uint32_t id;
+            uint8_t players_num;
             double time;
         } identification;
         struct StCEventAccept {
@@ -306,7 +307,8 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             data->buf[33] = '\0';
             *(uint32_t *) &data->buf[34] = htonl(event.identification.id);
             time_serialize(event.identification.time, &data->buf[42]);
-            data->buf_len = 50;
+            data->buf[50] = event.identification.players_num;
+            data->buf_len = 51;
             break;
         case SCET_ACCEPT: // 0x01
             data->buf[1] = 0x01;
@@ -367,18 +369,19 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
 bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent *event) {
     event->address = packet->addr;
     event->type = SCET_INVALID;
-    if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
+    if (packet->data.buf_len < 2 || packet->data.buf[0] != (int8_t) PROTOCOL_VERSION) {
         return false;
     }
     switch (packet->data.buf[1]) {
         case 0x00: // Identification
-            if (packet->data.buf_len < 50) {
+            if (packet->data.buf_len < 51) {
                 return false;
             }
             memcpy(event->identification.name, &packet->data.buf[2], 32);
             event->identification.name[31] = '\0';
             event->identification.id = htonl(*(uint32_t *) &packet->data.buf[34]);
             time_deserialize(&packet->data.buf[42], &event->identification.time);
+            event->identification.players_num = packet->data.buf[50];
             event->type = SCET_IDENTIFICATION;
             break;
         case 0x01: // Accept
