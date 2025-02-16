@@ -11,6 +11,7 @@
     #include "../snake.c"
     #include "../network/socks.c"
     #include "../network/protocol-udp.c"
+    #include "../network/protocol-tcp.c"
     #include "ui.c"
     #include "client.h"
 #endif

@@ -7,14 +7,22 @@
 
     #include "../../deps/clay/clay.h"
 
-    #include "layout-server-search.c"
+    #include "../snake.c"
+    #include "../network/protocol-udp.c"
     #include "../network/protocol-tcp.c"
+    #include "layout-server-search.c"
 #endif
 
 
 struct AppConfig {
     double target_ping_time;
 };
+
+struct AppServer {
+        char name[32];
+        struct sockaddr_in address;
+};
+
 
 struct AppMainMenu {
     ssize_t active_button;
@@ -34,10 +42,7 @@ struct AppServerSearch {
 };
 
 struct AppLobby {
-    struct AppLobbyServer {
-        char name[32];
-        struct sockaddr_in address;
-    } server;
+    struct AppServer server;
     int udp_socket;
     struct TCPBuffer tcp_buffer;
     size_t clients_num, self_id;
@@ -47,11 +52,22 @@ struct AppLobby {
     } *clients;
 };
 
+struct AppMultiplayer {
+    struct AppServer server;
+    int udp_socket;
+    struct TCPBuffer tcp_buffer;
+    size_t self_id;
+    struct History history;
+    uint16_t tick;
+    double last_tick_time;
+};
+
 struct App {
     enum AppType {
         AT_MAIN_MENU,
         AT_SERVER_SEARCH,
         AT_LOBBY,
+        AT_MULTIPLAYER,
         AT_EXIT,
     } type;
 
@@ -60,10 +76,12 @@ struct App {
     struct AppMainMenu main_menu;
     struct AppServerSearch server_search;
     struct AppLobby lobby;
+    struct AppMultiplayer multiplayer;
 };
 
 
 void app_init_main_menu(struct App *);
 void app_init_server_search(struct App *, int);
-void app_init_lobby(struct App *, int, struct TCPBuffer, struct AppLobbyServer, size_t);
+void app_init_lobby(struct App *, int, struct TCPBuffer, struct AppServer, size_t);
+void app_init_multiplayer(struct App *, int, struct TCPBuffer, struct AppServer, size_t, struct SnakeGame);
 void app_init_exit(struct App *);

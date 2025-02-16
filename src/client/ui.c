@@ -8,6 +8,8 @@
     #include "../../deps/clay/clay.h"
     #include "../../deps/clay/clay_renderer_raylib.c"
 
+    #include "../snake.c"
+    #include "../network/protocol-udp.c"
     #include "../network/protocol-tcp.c"
     #include "client.h"
 #endif
@@ -122,6 +124,10 @@ Clay_Color color_interpolate(Clay_Color a, Clay_Color b, float percent) {
         .b = (a.b * percent) + (b.b * (1 - percent)),
         .a = 255,
     };
+}
+
+Color color_raylib_from_clay(Clay_Color color) {
+    return (Color) { color.r, color.g, color.b, color.a };
 }
 
 Clay_Color color_brighter(Clay_Color color, float percent) {
@@ -257,7 +263,7 @@ void process_buttons_container(struct ButtonsContainer *container, ButtonCallbac
             *active_index -= 1;
         }
     }
-    if (IsKeyPressed(KEY_ENTER)) {
+    if (IsKeyPressed(KEY_ENTER) && *active_index != -1) {
         callback(container->buttons[*active_index].id, usr_data);
     }
     for (size_t i = 0; i < container->buttons_number; i++) {

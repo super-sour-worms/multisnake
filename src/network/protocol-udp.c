@@ -93,7 +93,8 @@ enum CtSEventType {
     CSET_INVALID,       // 0x??
     CSET_SERVER_SEARCH, // 0x00
     CSET_READY,         // 0x10
-    CSET_CHANGE_DIR,    // 0x20
+    CSET_TIME_SYNC_REQ, // 0x20
+    CSET_CHANGE_DIR,    // 0x21
 };
 
 struct CtSEvent {
@@ -103,12 +104,15 @@ struct CtSEvent {
         struct CtSEventServerSearch {
             double time;
         } server_search;
-        struct CtSEventChangeDir {
-            enum Dir dir;
-        } change_dir;
         struct CtSEventReady {
             bool ready;
         } ready;
+        struct CtSEventTimeSyncRequest {
+            double time;
+        } time_sync_request;
+        struct CtSEventChangeDir {
+            enum Dir dir;
+        } change_dir;
     };
 };
 
@@ -130,8 +134,13 @@ bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketDat
             data->buf[2] = event.ready.ready;
             data->buf_len = 3;
             break;
-        case CSET_CHANGE_DIR: // 0x20
+        case CSET_TIME_SYNC_REQ: // 0x20
             data->buf[1] = 0x20;
+            time_serialize(event.time_sync_request.time, &data->buf[2]);
+            data->buf_len = 10;
+            break;
+        case CSET_CHANGE_DIR: // 0x21
+            data->buf[1] = 0x21;
             if (!dir_serialize(event.change_dir.dir, &data->buf[2])) {
                 return false;
             }
@@ -168,7 +177,14 @@ bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEven
             event->ready.ready = packet->data.buf[2];
             event->type = CSET_READY;
             break;
-        case 0x20: // Change Direction
+        case 0x20: // Time Sync Request
+            if (packet->data.buf_len < 10) {
+                return false;
+            }
+            time_deserialize(&packet->data.buf[2], &event->time_sync_request.time);
+            event->type = CSET_TIME_SYNC_REQ;
+            break;
+        case 0x21: // Change Direction
             if (packet->data.buf_len < 3) {
                 return false;
             }
@@ -223,10 +239,13 @@ bool protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
 // Server to Client
 enum StCEventType {
     SCET_INVALID,        // 0x??
+
     SCET_IDENTIFICATION, // 0x00
     SCET_ACCEPT,         // 0x01
+
     SCET_CONNECTED,      // 0x10
     SCET_READY,          // 0x11
+
     SCET_TICK_SYNC,      // 0x20
     SCET_DIR_CHANGED,    // 0x21
     SCET_APPLE_EATEN,    // 0x22
@@ -245,6 +264,7 @@ struct StCEvent {
         struct StCEventAccept {
             uint8_t id;
         } accept;
+
         struct StCEventConnected {
             char name[32];
             size_t id;
@@ -253,9 +273,12 @@ struct StCEvent {
             bool ready;
             uint8_t id;
         } ready;
-        struct StCEventSync {
+
+        struct StCEventTimeSync {
             uint16_t tick;
-        } sync;
+            double req_time;
+            double time_since_tick;
+        } time_sync;
         struct StCEventDirChanged {
             enum Dir dir;
             uint8_t snake_id;
@@ -308,8 +331,10 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             break;
         case SCET_TICK_SYNC: // 0x20
             data->buf[1] = 0x20;
-            *(uint16_t *) &data->buf[2] = htons(event.sync.tick);
-            data->buf_len = 4;
+            *(uint16_t *) &data->buf[2] = htons(event.time_sync.tick);
+            time_serialize(event.time_sync.req_time, &data->buf[4]);
+            time_serialize(event.time_sync.time_since_tick, &data->buf[12]);
+            data->buf_len = 20;
             break;
         case SCET_DIR_CHANGED: // 0x21
             data->buf[1] = 0x21;
@@ -384,10 +409,12 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             event->type = SCET_READY;
             break;
         case 0x20: // Tick Sync
-            if (packet->data.buf_len < 4) {
+            if (packet->data.buf_len < 20) {
                 return false;
             }
-            event->sync.tick = htons(*(uint16_t *) &packet->data.buf[2]);
+            event->time_sync.tick = htons(*(uint16_t *) &packet->data.buf[2]);
+            time_deserialize(&packet->data.buf[4], &event->time_sync.req_time);
+            time_deserialize(&packet->data.buf[12], &event->time_sync.time_since_tick);
             event->type = SCET_TICK_SYNC;
             break;
         case 0x21: // Dir Changed

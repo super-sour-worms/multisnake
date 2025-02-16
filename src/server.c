@@ -1,7 +1,6 @@
 #define SERVER_BACKLOG 16
 #define TARGET_LOBBY_SYNC_TIME 1
 #define TARGET_SYNC_TIME 1 / 2.0
-#define TARGET_TICK_SYNC_TIME 1 / 10.0
 
 #include <time.h>
 
@@ -14,7 +13,7 @@
 
 struct ServerSideGame {
     struct SnakeGame game;
-    double update_time, sync_time, tick_sync_time;
+    double update_time, sync_time;
     bool is_game_going;
 };
 
@@ -120,7 +119,6 @@ bool server_disconnect(struct Server *server, size_t id) {
 void server_start_game(struct Server *server) {
     server->server_game.game = snakegame_init(server->client_num, 3);
     server->server_game.sync_time = server->server_game.update_time = get_time();
-    server->server_game.tick_sync_time = 0;
     server->server_game.is_game_going = true;
     for (size_t i = 0; i < server->client_num; i++) {
         server->clients[i].ready = false;
@@ -225,7 +223,11 @@ int main() {
                     protocol_stc_send_event(server.udp_socket, event.address, resp_event);
                     break;
                 }
-                case CSET_READY:
+                case CSET_READY: {
+                    if (id < 0 || id > (ssize_t) server.client_num) {
+                        printf("client id is out of range\n");
+                        break;
+                    }
                     server.clients[id].ready = event.ready.ready;
                     struct StCEvent resp_event = {
                         .type = SCET_READY,
@@ -238,20 +240,35 @@ int main() {
                         }
                     }
                     break;
+                }
+                case CSET_TIME_SYNC_REQ: {
+                    if (id < 0 || id > (ssize_t) server.client_num) {
+                        printf("client id is out of range\n");
+                        break;
+                    }
+                    struct StCEvent resp_event = {
+                        .type = SCET_TICK_SYNC,
+                        .time_sync.tick = server.server_game.game.tick,
+                        .time_sync.req_time = event.time_sync_request.time,
+                        .time_sync.time_since_tick = get_time() - server.server_game.update_time,
+                    };
+                    protocol_stc_send_event(server.udp_socket, server.clients[id].client_udp_addr, resp_event);
+                    break;
+                }
                 case CSET_CHANGE_DIR:
-                    if (0 <= id && id < (ssize_t) server.client_num) {
-                        snake_update_dir(&server.server_game.game.snakes[id], event.change_dir.dir);
-                        struct StCEvent resp_event = {
-                            .type = SCET_DIR_CHANGED,
-                            .dir_changed = {
-                                .dir = event.change_dir.dir,
-                                .tick = server.server_game.game.tick,
-                                .snake_id = id,
-                            },
-                        };
-                        for (size_t i = 0; i < server.client_num; i++) { // maybe do not send it to sender?
-                            protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, resp_event);
-                        }
+                    if (id < 0 || id > (ssize_t) server.client_num) {
+                        printf("client id is out of range\n");
+                        break;
+                    }
+                    snake_update_dir(&server.server_game.game.snakes[id], event.change_dir.dir);
+                    struct StCEvent resp_event = {
+                        .type = SCET_DIR_CHANGED,
+                        .dir_changed.dir = event.change_dir.dir,
+                        .dir_changed.tick = server.server_game.game.tick,
+                        .dir_changed.snake_id = id,
+                    };
+                    for (size_t i = 0; i < server.client_num; i++) { // maybe do not send it to the sender?
+                        protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, resp_event);
                     }
                     break;
                 default:
@@ -285,16 +302,6 @@ int main() {
         } else {
             // Update game state
             if (get_time() - server.server_game.update_time >= TARGET_UPDATE_TIME) {
-                if (get_time() - server.server_game.tick_sync_time >= TARGET_TICK_SYNC_TIME) {
-                    struct StCEvent event = {
-                        .type = SCET_TICK_SYNC,
-                        .sync.tick = server.server_game.game.tick,
-                    };
-                    for (size_t i = 0; i < server.client_num; i++) {
-                        protocol_stc_send_event(server.udp_socket, server.clients[i].client_udp_addr, event);
-                    }
-                    server.server_game.tick_sync_time = get_time();
-                }
                 bool everyone_is_dead = true;
                 for (size_t i = 0; i < server.client_num; i++) {
                     if (!server.server_game.game.snakes[i].died) {

@@ -46,7 +46,8 @@ bool app_lobby_recieve_state(const char *message, struct AppLobby *lobby) {
     bufpos += buf_advance;
     if (clients_num_buf != lobby->clients_num) {
         lobby->clients_num = clients_num_buf;
-        lobby->clients = realloc(lobby->clients, sizeof(struct AppLobbyClient));
+        lobby->clients = realloc(lobby->clients, lobby->clients_num * sizeof(struct AppLobbyClient));
+        printf("clients realloc\n");
     }
     for (size_t i = 0; i < lobby->clients_num; i++) {
         char *next_line = strstr(bufpos, "\n");
@@ -127,57 +128,52 @@ void app_lobby_process_header(struct App *self) {
 void app_lobby_process_body(struct App *self) {
     CLAY({
         .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
-        .scroll.vertical = true,
+        .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_TOP },
+        .layout.layoutDirection = CLAY_TOP_TO_BOTTOM
     }) {
-        CLAY({
-            .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
-            .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_TOP },
-            .layout.layoutDirection = CLAY_TOP_TO_BOTTOM
-        }) {
-            CLAY_TEXT(CLAY_STRING("not ready:"), CLAY_TEXT_CONFIG({
-                .fontSize = 48,
-                .fontId = FONT_ID_MAIN64,
-                .textColor = COLOR_BLACK,
-            }));
-            for (size_t i = 0; i < self->lobby.clients_num; i++) {
-                if (self->lobby.clients[i].ready) {
-                    continue;
-                }
-                Clay_String name_string = {
-                    .length = strlen(self->lobby.clients[i].name),
-                    .chars = self->lobby.clients[i].name,
-                };
-                CLAY_TEXT(name_string, CLAY_TEXT_CONFIG({
-                    .fontSize = 32,
-                    .fontId = FONT_ID_MAIN32,
-                    .textColor = COLOR_LIGHT_BLACK,
-                }));
+        CLAY_TEXT(CLAY_STRING("not ready:"), CLAY_TEXT_CONFIG({
+            .fontSize = 48,
+            .fontId = FONT_ID_MAIN64,
+            .textColor = COLOR_BLACK,
+        }));
+        for (size_t i = 0; i < self->lobby.clients_num; i++) {
+            if (self->lobby.clients[i].ready) {
+                continue;
             }
+            Clay_String name_string = {
+                .length = strlen(self->lobby.clients[i].name),
+                .chars = self->lobby.clients[i].name,
+            };
+            CLAY_TEXT(name_string, CLAY_TEXT_CONFIG({
+                .fontSize = 32,
+                .fontId = FONT_ID_MAIN32,
+                .textColor = COLOR_LIGHT_BLACK,
+            }));
         }
-        CLAY({
-            .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
-            .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_TOP },
-            .layout.layoutDirection = CLAY_TOP_TO_BOTTOM
-        }) {
-            CLAY_TEXT(CLAY_STRING("ready:"), CLAY_TEXT_CONFIG({
-                .fontSize = 48,
-                .fontId = FONT_ID_MAIN64,
-                .textColor = COLOR_BLACK,
-            }));
-            for (size_t i = 0; i < self->lobby.clients_num; i++) {
-                if (!self->lobby.clients[i].ready) {
-                    continue;
-                }
-                Clay_String name_string = {
-                    .length = strlen(self->lobby.clients[i].name),
-                    .chars = self->lobby.clients[i].name,
-                };
-                CLAY_TEXT(name_string, CLAY_TEXT_CONFIG({
-                    .fontSize = 32,
-                    .fontId = FONT_ID_MAIN32,
-                    .textColor = COLOR_LIGHT_BLACK,
-                }));
+    }
+    CLAY({
+        .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },
+        .layout.childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_TOP },
+        .layout.layoutDirection = CLAY_TOP_TO_BOTTOM
+    }) {
+        CLAY_TEXT(CLAY_STRING("ready:"), CLAY_TEXT_CONFIG({
+            .fontSize = 48,
+            .fontId = FONT_ID_MAIN64,
+            .textColor = COLOR_BLACK,
+        }));
+        for (size_t i = 0; i < self->lobby.clients_num; i++) {
+            if (!self->lobby.clients[i].ready) {
+                continue;
             }
+            Clay_String name_string = {
+                .length = strlen(self->lobby.clients[i].name),
+                .chars = self->lobby.clients[i].name,
+            };
+            CLAY_TEXT(name_string, CLAY_TEXT_CONFIG({
+                .fontSize = 32,
+                .fontId = FONT_ID_MAIN32,
+                .textColor = COLOR_LIGHT_BLACK,
+            }));
         }
     }
 }
@@ -185,10 +181,31 @@ void app_lobby_process_body(struct App *self) {
 void app_update_as_lobby(struct App *self) {
     char *message = protocol_tcp_buffer_get_message(&self->lobby.tcp_buffer);
     if (message != NULL) {
-        if (app_lobby_recieve_state(message, &self->lobby)) {
-            printf("lobby synced\n");
-        } else {
-            printf("lobby sync failed\n");
+        if (!app_lobby_recieve_state(message, &self->lobby)) {
+            struct SnakeGame game = snakegame_init(0, 0);
+            if (!protocol_recieve_state(message, &game)) {
+                fprintf(stderr, "app_update_as_lobby(): cannot sync game state\n");
+                return;
+            }
+            free(self->lobby.clients);
+            app_init_multiplayer(self, self->lobby.udp_socket, self->lobby.tcp_buffer, self->lobby.server,
+                                 self->lobby.self_id, game);
+        }
+    }
+    struct StCEvent event;
+    if (protocol_stc_recieve_event(self->lobby.udp_socket, &event)) {
+        switch (event.type) {
+            // case SCET_CONNECTED:
+                // TODO
+                // break;
+            case SCET_READY:
+                self->lobby.clients[event.ready.id].ready = event.ready.ready;
+                break;
+            // case SCET_TICK_SYNC:
+                // TODO
+                // break;
+            default:
+                break;
         }
     }
     Clay_BeginLayout();

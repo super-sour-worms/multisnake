@@ -66,7 +66,7 @@ void app_server_search_connect_callback(Clay_ElementId id, Clay_PointerData poin
     }
     struct App *app = (struct App *) usr_data;
     printf("connecting...\n");
-    struct AppLobbyServer server;
+    struct AppServer server;
     struct sockaddr_in *server_addr = NULL;
     for (size_t i = 0; i < app->server_search.responses_number; i++) {
         if (id.id == CLAY_IDI("ConnectButton", i).id) {
