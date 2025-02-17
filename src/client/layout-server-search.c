@@ -93,7 +93,7 @@ void app_server_search_connect_callback(Clay_ElementId id, Clay_PointerData poin
     struct sockaddr_in self_udp_addr;
     socks_address_from_socket(app->server_search.udp_socket, &self_udp_addr);
     char message[64];
-    sprintf(message, "udp_port=%u\nname=%s\n", socks_address_get_port(self_udp_addr), "client name placeholder");
+    sprintf(message, "udp_port=%u\nname=%s\n", socks_address_get_port(self_udp_addr), app->config.name);
     if (socks_tcp_send(server.tcp_buffer.sock, message, strlen(message) + 1) != 1) {
         fprintf(stderr, "app_server_search_connect_callback(): failed to send connection request\n");
         return;
