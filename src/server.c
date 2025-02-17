@@ -129,6 +129,9 @@ void server_start_game(struct Server *server) {
 void server_update_game(struct Server *server) {
     struct SnakeGame *game = &server->server_game.game;
     for (size_t i = 0; i < game->snake_num; i++) {
+        if (game->snakes[i].died_at != 0) {
+            continue;
+        }
         snake_move(&game->snakes[i]);
         for (size_t j = 0; j < game->apple_num; j++) {
             if (vec2i16_eq(&game->snakes[i].pos[0], &game->apples[j].pos)) {
@@ -150,12 +153,14 @@ void server_update_game(struct Server *server) {
     for (size_t i = 0; i < server->client_num; i++) {
         if (snake_is_eating_snake(i, game->snakes, game->snake_num)
             || snake_is_eating_wall(&game->snakes[i], game->world_size)) {
-            if (server->server_game.game.snakes[i].died_at == 0) {
-                server->server_game.game.snakes[i].died_at = server->server_game.game.tick;
+            if (server->server_game.game.snakes[i].died_at != 0) {
+                continue;
             }
+            server->server_game.game.snakes[i].died_at = server->server_game.game.tick;
             struct StCEvent event = {
                 .type = SCET_DIED,
                 .died.snake_id = i,
+                .died.tick = server->server_game.game.tick,
             };
             for (size_t j = 0; j < server->client_num; j++) {
                 protocol_stc_send_event(server->udp_socket, server->clients[j].client_udp_addr, event);
@@ -325,7 +330,7 @@ int main() {
                     }
                     server.server_game.is_game_going = false;
                     snakegame_destroy(&server.server_game.game);
-                    printf("lost all clients, stopping game\n");
+                    printf("lost all clients, stopping the game\n");
                     continue;
                 }
                 server_update_game(&server);

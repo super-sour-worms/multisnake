@@ -27,7 +27,7 @@ Rectangle app_multiplayer_get_cell_rect(Vec2i16 pos, Vec2i16 offset, int cell_si
 Color app_multiplayer_get_apple_color(uint8_t color_index) {
     switch (color_index) {
         case 0:
-            return (Color) { 0, 231, 98, 255 };
+            return (Color) { 0, 0, 0, 0 };
         case 1:
             return (Color) { 245, 183, 0, 255 };
         case 2:
@@ -66,22 +66,27 @@ void app_multiplayer_draw_game(struct App *self) {
     for (size_t i = 0; i < game.snake_num; i++) {
         for (size_t j = 0; j < game.snakes[i].len; j++) {
             float perc = (float) j / (game.snakes[i].len - 1);
-            Color seg_color;
+            Clay_Color seg_color;
             if (self->multiplayer.self_id == i) {
-                seg_color = color_raylib_from_clay(
-                    color_interpolate((Clay_Color) {0, 56, 168, 255}, (Clay_Color) {214, 2, 112, 255}, perc)
-                );
+                seg_color = color_interpolate((Clay_Color) {0, 56, 168, 255}, (Clay_Color) {214, 2, 112, 255}, perc);
             } else {
-                seg_color = color_raylib_from_clay(
-                    color_interpolate((Clay_Color) {168, 56, 0, 255}, (Clay_Color) {112, 2, 214, 255}, perc)
-                );
+                seg_color = color_interpolate((Clay_Color) {168, 56, 0, 255}, (Clay_Color) {112, 2, 214, 255}, perc);
+            }
+            if (game.snakes[i].died_at != 0) {
+                seg_color = color_brighter(seg_color, 0.25);
             }
             Rectangle rect = app_multiplayer_get_cell_rect(game.snakes[i].pos[j], offset, cell_size);
-            DrawRectangleRec(rect, seg_color);
+            rect.x -= 1;
+            rect.y -= 1;
+            rect.width += 1;
+            rect.height += 1;
+            DrawRectangleRec(rect, color_raylib_from_clay(seg_color));
         }
     }
     for (size_t i = 0; i < game.apple_num; i++) {
         Rectangle rect = app_multiplayer_get_cell_rect(game.apples[i].pos, offset, cell_size);
+        rect.width -= 1;
+        rect.height -= 1;
         Color apple_color = app_multiplayer_get_apple_color(game.apples[i].color);
         DrawRectangleRec(rect, apple_color);
     }

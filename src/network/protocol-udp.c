@@ -580,17 +580,23 @@ void protocol_history_add_event(struct History *hist, struct StCEvent *event) {
 
 void protocol_history_predict_tick(struct History *hist) {
     for (size_t i = 0; i < hist->event_num; i++) {
-        switch (hist->events[i].type) {
+        struct StCEvent *event = &hist->events[i];
+        switch (event->type) {
             case SCET_DIR_CHANGED:
-                if (hist->state.tick == hist->events[i].dir_changed.tick) {
-                    snake_update_dir(&hist->state.snakes[hist->events[i].dir_changed.snake_id],
-                                     hist->events[i].dir_changed.dir);
+                if (hist->state.tick == event->dir_changed.tick) {
+                    snake_update_dir(&hist->state.snakes[event->dir_changed.snake_id],
+                                     event->dir_changed.dir);
                 }
                 break;
             case SCET_APPLE_EATEN:
-                if (hist->state.tick == hist->events[i].apple_eaten.tick) {
-                    hist->state.apples[hist->events[i].apple_eaten.apple_id] = hist->events[i].apple_eaten.new_apple;
+                if (hist->state.tick == event->apple_eaten.tick) {
+                    hist->state.apples[event->apple_eaten.apple_id] = event->apple_eaten.new_apple;
                     // snake_make_longer(&hist->state.snakes[hist->events[i].apple_eaten.snake_id]);
+                }
+                break;
+            case SCET_DIED:
+                if (hist->state.tick == event->died.tick) {
+                    hist->state.snakes[event->died.snake_id].died_at = event->died.tick;
                 }
                 break;
             default:
@@ -598,6 +604,10 @@ void protocol_history_predict_tick(struct History *hist) {
         }
     }
     for (size_t i = 0; i < hist->state.snake_num; i++) {
+        // printf("snake %zu died at %d\n", i, hist->state.snakes[i].died_at);
+        if (hist->state.snakes[i].died_at != 0) {
+            continue;
+        }
         snake_move(&hist->state.snakes[i]);
         for (size_t j = 0; j < hist->state.apple_num; j++) {
             if (vec2i16_eq(&hist->state.snakes[i].pos[0], &hist->state.apples[j].pos)) {
