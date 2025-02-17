@@ -169,11 +169,11 @@ int main(int argc, char **argv) {
 
     struct App self;
     config_init(&self.config);
-    self.fonts[FONT_ID_MAIN16] = LoadFontEx("resources/good-matcha-font/good-matcha.otf", 16, NULL, 0);
+    self.fonts[FONT_ID_MAIN16] = LoadFontEx("../resources/good-matcha-font/good-matcha.otf", 16, NULL, 0);
     SetTextureFilter(self.fonts[FONT_ID_MAIN16].texture, TEXTURE_FILTER_TRILINEAR);
-    self.fonts[FONT_ID_MAIN32] = LoadFontEx("resources/good-matcha-font/good-matcha.otf", 32, NULL, 0);
+    self.fonts[FONT_ID_MAIN32] = LoadFontEx("../resources/good-matcha-font/good-matcha.otf", 32, NULL, 0);
     SetTextureFilter(self.fonts[FONT_ID_MAIN32].texture, TEXTURE_FILTER_TRILINEAR);
-    self.fonts[FONT_ID_MAIN64] = LoadFontEx("resources/good-matcha-font/good-matcha.otf", 64, NULL, 0);
+    self.fonts[FONT_ID_MAIN64] = LoadFontEx("../resources/good-matcha-font/good-matcha.otf", 64, NULL, 0);
     SetTextureFilter(self.fonts[FONT_ID_MAIN64].texture, TEXTURE_FILTER_TRILINEAR);
     Clay_SetMeasureTextFunction(Raylib_MeasureText, self.fonts);
     Clay_SetPointerState((Clay_Vector2) { 0, 0 }, false);
