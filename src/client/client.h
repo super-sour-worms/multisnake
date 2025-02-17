@@ -19,8 +19,9 @@ struct AppConfig {
 };
 
 struct AppServer {
-        char name[32];
-        struct sockaddr_in address;
+    char name[32];
+    struct sockaddr_in address;
+    struct TCPBuffer tcp_buffer;
 };
 
 
@@ -44,7 +45,6 @@ struct AppServerSearch {
 struct AppLobby {
     struct AppServer server;
     int udp_socket;
-    struct TCPBuffer tcp_buffer;
     size_t clients_num, self_id;
     struct AppLobbyClient {
         char name[32];
@@ -55,11 +55,19 @@ struct AppLobby {
 struct AppMultiplayer {
     struct AppServer server;
     int udp_socket;
-    struct TCPBuffer tcp_buffer;
     size_t self_id;
     struct History history;
     uint16_t tick;
     double last_tick_time, last_time_sync_time;
+    char *client_names;
+};
+
+struct AppResults {
+    int udp_socket;
+    struct AppServer server;
+    size_t self_id;
+    struct StCEventEndingGame results;
+    char *client_names;
 };
 
 struct App {
@@ -68,6 +76,7 @@ struct App {
         AT_SERVER_SEARCH,
         AT_LOBBY,
         AT_MULTIPLAYER,
+        AT_RESULTS,
         AT_EXIT,
     } type;
 
@@ -77,11 +86,13 @@ struct App {
     struct AppServerSearch server_search;
     struct AppLobby lobby;
     struct AppMultiplayer multiplayer;
+    struct AppResults results;
 };
 
 
 void app_init_main_menu(struct App *);
 void app_init_server_search(struct App *, int);
-void app_init_lobby(struct App *, int, struct TCPBuffer, struct AppServer, size_t);
-void app_init_multiplayer(struct App *, int, struct TCPBuffer, struct AppServer, size_t, struct SnakeGame);
+void app_init_lobby(struct App *, int, struct AppServer, size_t);
+void app_init_multiplayer(struct App *, int, struct AppServer, size_t, struct SnakeGame, char *);
+void app_init_results(struct App *, int, struct AppServer, size_t, struct StCEventEndingGame, char *);
 void app_init_exit(struct App *);

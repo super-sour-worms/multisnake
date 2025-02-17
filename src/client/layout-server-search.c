@@ -90,12 +90,12 @@ void app_server_search_connect_callback(Clay_ElementId id, Clay_PointerData poin
     }
     int tcp_socket = socks_tcp_client_new(*server_addr);
     socks_set_nonblocking(tcp_socket);
-    struct TCPBuffer tcp_buffer = protocol_tcp_buffer_new(tcp_socket);
+    server.tcp_buffer = protocol_tcp_buffer_new(tcp_socket);
     struct sockaddr_in self_udp_addr;
     socks_address_from_socket(app->server_search.udp_socket, &self_udp_addr);
     char message[64];
     sprintf(message, "udp_port=%u\nname=%s\n", socks_address_get_port(self_udp_addr), "client name placeholder");
-    if (socks_tcp_send(tcp_buffer.sock, message, strlen(message) + 1) != 1) {
+    if (socks_tcp_send(server.tcp_buffer.sock, message, strlen(message) + 1) != 1) {
         fprintf(stderr, "app_server_search_connect_callback(): failed to send connection request\n");
         return;
     }
@@ -114,7 +114,7 @@ void app_server_search_connect_callback(Clay_ElementId id, Clay_PointerData poin
         return;
     }
     free(app->server_search.responses);
-    app_init_lobby(app, app->server_search.udp_socket, tcp_buffer, server, accepted_event.accept.id);
+    app_init_lobby(app, app->server_search.udp_socket, server, accepted_event.accept.id);
 }
 
 void app_server_search_process_header(struct App *self) {
@@ -187,7 +187,7 @@ void app_server_search_process_table(struct App *self) {
                 .layout.padding = { 16, 16, 8, 8 },
                 .layout.childGap = 16,
                 .border.width = { 0, 0, 0, 2, 0, },
-                .border.color = COLOR_GRAY,
+                .border.color = COLOR_LIGHT_GRAY,
             }) {
                 CLAY({
                     .layout.sizing = { CLAY_SIZING_GROW(), CLAY_SIZING_GROW() },

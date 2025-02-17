@@ -73,7 +73,7 @@ void app_multiplayer_draw_game(struct App *self) {
                 );
             } else {
                 seg_color = color_raylib_from_clay(
-                    color_interpolate((Clay_Color) {239, 118, 39, 255}, (Clay_Color) {181, 86, 144, 255}, perc)
+                    color_interpolate((Clay_Color) {168, 56, 0, 255}, (Clay_Color) {112, 2, 214, 255}, perc)
                 );
             }
             Rectangle rect = app_multiplayer_get_cell_rect(game.snakes[i].pos[j], offset, cell_size);
@@ -114,7 +114,7 @@ void app_multiplayer_draw_game(struct App *self) {
 
 bool app_multiplayer_get_keyboard_dir(enum Dir *dir) {
     int key;
-    bool dir_changed;
+    bool dir_changed = false;
     while ((key = GetKeyPressed()) != 0) {
         switch (key) {
             case KEY_RIGHT:
@@ -140,7 +140,7 @@ bool app_multiplayer_get_keyboard_dir(enum Dir *dir) {
 
 void app_update_as_multiplayer(struct App *self) {
     struct StCEvent event;
-    if (protocol_stc_recieve_event(self->lobby.udp_socket, &event)) {
+    if (protocol_stc_recieve_event(self->multiplayer.udp_socket, &event)) {
         switch (event.type) {
             case SCET_TICK_SYNC: {
                 self->multiplayer.tick = event.time_sync.tick;
@@ -160,13 +160,19 @@ void app_update_as_multiplayer(struct App *self) {
                 protocol_history_add_event(&self->multiplayer.history, &event);
                 break;
             case SCET_DIED:
+                protocol_history_add_event(&self->multiplayer.history, &event);
                 break;
+            case SCET_ENDING_GAME:
+                protocol_history_destroy(&self->multiplayer.history);
+                app_init_results(self, self->multiplayer.udp_socket, self->multiplayer.server,
+                                 self->multiplayer.self_id, event.ending_game, self->multiplayer.client_names);
+                return;
             default:
                 fprintf(stderr, "app_update_as_multiplayer(): unknown stc event\n");
                 break;
         }
     }
-    char *message = protocol_tcp_buffer_get_message(&self->lobby.tcp_buffer);
+    char *message = protocol_tcp_buffer_get_message(&self->multiplayer.server.tcp_buffer);
     if (message != NULL) {
         if (!protocol_recieve_state(message, &self->multiplayer.history.state)) {
             fprintf(stderr, "app_update_as_multiplayer(): failed to recieve game state\n");

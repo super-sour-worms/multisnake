@@ -19,7 +19,8 @@ void app_lobby_disconnect_button_callback(Clay_ElementId id, Clay_PointerData po
         return;
     }
     struct App *app = (struct App *) usr_data;
-    protocol_tcp_buffer_destroy(&app->lobby.tcp_buffer);
+    protocol_tcp_buffer_destroy(&app->lobby.server.tcp_buffer);
+    free(app->lobby.clients);
     app_init_server_search(app, app->lobby.udp_socket);
 }
 
@@ -179,7 +180,7 @@ void app_lobby_process_body(struct App *self) {
 }
 
 void app_update_as_lobby(struct App *self) {
-    char *message = protocol_tcp_buffer_get_message(&self->lobby.tcp_buffer);
+    char *message = protocol_tcp_buffer_get_message(&self->lobby.server.tcp_buffer);
     if (message != NULL) {
         if (!app_lobby_recieve_state(message, &self->lobby)) {
             struct SnakeGame game = snakegame_init(0, 0);
@@ -187,9 +188,13 @@ void app_update_as_lobby(struct App *self) {
                 fprintf(stderr, "app_update_as_lobby(): cannot sync game state\n");
                 return;
             }
+            char *client_names = malloc(self->lobby.clients_num * 32);
+            for (size_t i = 0; i < self->lobby.clients_num; i++) {
+                memcpy(&client_names[i * 32], self->lobby.clients[i].name, 32);
+            }
             free(self->lobby.clients);
-            app_init_multiplayer(self, self->lobby.udp_socket, self->lobby.tcp_buffer, self->lobby.server,
-                                 self->lobby.self_id, game);
+            app_init_multiplayer(self, self->lobby.udp_socket, self->lobby.server, self->lobby.self_id, game,
+                                 client_names);
         }
     }
     struct StCEvent event;

@@ -250,6 +250,7 @@ enum StCEventType {
     SCET_DIR_CHANGED,    // 0x21
     SCET_APPLE_EATEN,    // 0x22
     SCET_DIED,           // 0x23
+    SCET_ENDING_GAME,    // 0x24
 };
 
 struct StCEvent {
@@ -292,8 +293,16 @@ struct StCEvent {
             struct Apple new_apple;
         } apple_eaten;
         struct StCEventDied {
+            uint16_t tick;
             uint8_t snake_id;
         } died;
+        struct StCEventEndingGame {
+            uint8_t players_num;
+            struct {
+                uint8_t length;
+                uint8_t ticks_lived;
+            } players[126];
+        } ending_game;
     };
 };
 
@@ -357,8 +366,18 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             break;
         case SCET_DIED: // 0x23
             data->buf[1] = 0x23;
-            data->buf[2] = event.died.snake_id;
-            data->buf_len = 3;
+            *(uint16_t *) &data->buf[2] = htons(event.died.tick);
+            data->buf[4] = event.died.snake_id;
+            data->buf_len = 5;
+            break;
+        case SCET_ENDING_GAME: // 0x24
+            data->buf[1] = 0x24;
+            data->buf[2] = event.ending_game.players_num;
+            for (uint8_t i = 0; i < event.ending_game.players_num; i++) {
+                data->buf[3 + (2 * i)] = event.ending_game.players[i].length;
+                data->buf[4 + (2 * i)] = event.ending_game.players[i].ticks_lived;
+            }
+            data->buf_len = 3 + (2 * event.ending_game.players_num);
             break;
         default:
             return false;
@@ -442,11 +461,26 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             event->type = SCET_APPLE_EATEN;
             break;
         case 0x23: // Died
+            if (packet->data.buf_len < 5) {
+                return false;
+            }
+            event->died.tick = ntohs(*(uint16_t *) &packet->data.buf[2]);
+            event->died.snake_id = packet->data.buf[4];
+            event->type = SCET_DIED;
+            break;
+        case 0x24: // Ending Game
             if (packet->data.buf_len < 3) {
                 return false;
             }
-            event->died.snake_id = packet->data.buf[2];
-            event->type = SCET_DIED;
+            event->ending_game.players_num = packet->data.buf[2];
+            if (packet->data.buf_len < 3 + (2 * event->ending_game.players_num)) {
+                return false;
+            }
+            for (uint8_t i = 0; i < event->ending_game.players_num; i++) {
+                event->ending_game.players[i].length = packet->data.buf[3 + (2 * i)];
+                event->ending_game.players[i].ticks_lived = packet->data.buf[4 + (2 * i)];
+            }
+            event->type = SCET_ENDING_GAME;
             break;
         default:
             return false;
@@ -516,6 +550,12 @@ void protocol_history_realloc(struct History *hist, size_t new_capacity) {
                 break;
             case SCET_APPLE_EATEN:
                 if (event->apple_eaten.tick >= hist->state.tick) {
+                    new_array[new_num] = *event;
+                    new_num += 1;
+                }
+                break;
+            case SCET_DIED:
+                if (event->died.tick >= hist->state.tick) {
                     new_array[new_num] = *event;
                     new_num += 1;
                 }

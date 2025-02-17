@@ -42,12 +42,10 @@ void app_init_server_search(struct App *self, int udp_socket) {
     };
 }
 
-void app_init_lobby(struct App *self, int udp_socket, struct TCPBuffer tcp_buffer, struct AppServer server,
-                    size_t self_id) {
+void app_init_lobby(struct App *self, int udp_socket, struct AppServer server, size_t self_id) {
     self->type = AT_LOBBY;
     self->lobby = (struct AppLobby) {
         .udp_socket = udp_socket,
-        .tcp_buffer = tcp_buffer,
         .server = server,
         .self_id = self_id,
         .clients_num = 0,
@@ -55,18 +53,30 @@ void app_init_lobby(struct App *self, int udp_socket, struct TCPBuffer tcp_buffe
     };
 }
 
-void app_init_multiplayer(struct App *self, int udp_socket, struct TCPBuffer tcp_buffer, struct AppServer server,
-                    size_t self_id, struct SnakeGame game) {
+void app_init_multiplayer(struct App *self, int udp_socket, struct AppServer server, size_t self_id,
+                          struct SnakeGame game, char *client_names) {
     struct History history = protocol_history_new();
     history.state = game;
     self->type = AT_MULTIPLAYER;
     self->multiplayer = (struct AppMultiplayer) {
         .udp_socket = udp_socket,
-        .tcp_buffer = tcp_buffer,
         .server = server,
         .self_id = self_id,
         .history = history,
         .tick = game.tick,
+        .client_names = client_names,
+    };
+}
+
+void app_init_results(struct App *self, int udp_socket, struct AppServer server, size_t self_id,
+                      struct StCEventEndingGame results, char *client_names) {
+    self->type = AT_RESULTS;
+    self->results = (struct AppResults) {
+        .udp_socket = udp_socket,
+        .server = server,
+        .self_id = self_id,
+        .results = results,
+        .client_names = client_names,
     };
 }
 
@@ -79,6 +89,7 @@ void app_init_exit(struct App *self) {
 #include "layout-server-search.c"
 #include "layout-lobby.c"
 #include "layout-multiplayer.c"
+#include "layout-results.c"
 
 void app_mainloop(struct App *self) {
     while (!WindowShouldClose()) {
@@ -100,6 +111,9 @@ void app_mainloop(struct App *self) {
                 break;
             case AT_MULTIPLAYER:
                 app_update_as_multiplayer(self);
+                break;
+            case AT_RESULTS:
+                app_update_as_results(self);
                 break;
             case AT_EXIT:
                 freeing_query_free(&freeing_query);

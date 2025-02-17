@@ -1,4 +1,4 @@
-static const double TARGET_UPDATE_FREQ = 6;
+static const double TARGET_UPDATE_FREQ = 4;
 static const double TARGET_UPDATE_TIME = 1 / TARGET_UPDATE_FREQ;
 
 
@@ -31,7 +31,7 @@ int vec2i16_eq(Vec2i16 *a, Vec2i16 *b) {
 // Snake
 struct Snake {
     size_t len, capacity;
-    bool died;
+    uint16_t died_at;
     Vec2i16 *pos;
     enum Dir dir, prev_dir;
 };
@@ -40,7 +40,7 @@ struct Snake snake_new() {
     return (struct Snake) {
         .len = 0,
         .capacity = 64,
-        .died = false,
+        .died_at = 0,
         .pos = malloc(64 * sizeof(Vec2i16)),
     };
 }
