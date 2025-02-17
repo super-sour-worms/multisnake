@@ -134,7 +134,11 @@ bool socks_address_ip4_from_str(const char *src, struct sockaddr_in *dst) {
     if (dst == NULL) {
         dst = &dst_struct;
     }
-    return inet_pton(AF_INET, src, dst);
+    int ret = inet_pton(AF_INET, src, dst);
+    if (ret == -1) {
+        printf("socks.c: socks_address_ip4_from_str()");
+    }
+    return ret == 1;
 }
 
 uint16_t socks_address_get_port(const struct sockaddr_in addr) {
@@ -514,8 +518,6 @@ bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketDat
                 if (!socks_udp_send(handle, &packet)) {
                     success = false;
                 }
-                char ip_str[32];
-                socks_address_get_ip4_str(packet.addr, ip_str);
             }
         }
         free(adapters);

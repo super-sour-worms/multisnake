@@ -16,6 +16,7 @@
 
 struct AppConfig {
     double target_ping_time, target_time_sync_time;
+    char name[32];
 };
 
 struct AppServer {

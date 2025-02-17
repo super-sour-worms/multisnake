@@ -74,6 +74,9 @@ bool server_accept_connection(struct Server *server, struct Connection *conn) {
                 fprintf(stderr, "server_accept_connection: client name is too long\n");
                 return false;
             }
+            memcpy(client.name, message + buf_advance, 32);
+            client.name[name_end - (message + buf_advance)] = '\0';
+            printf("client_name: %s\n", client.name);
             struct StCEvent accept_event = {
                 .type = SCET_ACCEPT,
                 .accept.id = server->client_num,
