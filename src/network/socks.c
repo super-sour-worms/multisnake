@@ -195,7 +195,7 @@ struct PacketData {
 bool socks_tcp_destroy(int);
 
 int socks_tcp_server_new(const uint16_t port, const int backlog) {
-    int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    uint64_t handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     #if PLATFORM == PLATFORM_UNIX
         if (handle < 0) {
             perror("socks.c: socks_tcp_server_new(): failed to create socket");
@@ -252,7 +252,7 @@ int socks_tcp_server_accept(int handle, struct sockaddr_in *addr) {
 }
 
 int socks_tcp_client_new(const struct sockaddr_in address) {
-    int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    uint64_t handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     #if PLATFORM == PLATFORM_UNIX
         if (handle <= 0) {
             perror("socks.c: socks_tcp_client_new(): failed to create socket");
@@ -356,7 +356,7 @@ struct Packet {
 bool socks_udp_destroy(int);
 
 int socks_udp_new(const uint16_t port) {
-    int handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    uint64_t handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     #if PLATFORM == PLATFORM_UNIX
         if (handle < 0) {
             perror("socks.c: socks_udp_new(): failed to create socket");

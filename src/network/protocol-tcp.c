@@ -124,8 +124,8 @@ bool protocol_send_state(const struct SnakeGame *game, int tcp_socket) {
     sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_num=%zu\nsnakes=[\n", game->tick, game->world_size.x,
             game->world_size.y, game->snake_num);
     for (size_t i = 0; i < game->snake_num; i++) {
-        sprintf(buffer + strlen(buffer), "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[",
-                game->snakes[i].len, game->snakes[i].prev_dir, game->snakes[i].dir);
+        sprintf(buffer + strlen(buffer), "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_died_at=%hu\nsnake_pos=[",
+                game->snakes[i].len, game->snakes[i].prev_dir, game->snakes[i].dir, game->snakes[i].died_at);
         for (size_t j = 0; j < game->snakes[i].len; j++) {
             sprintf(buffer + strlen(buffer), "(%d %d), ", game->snakes[i].pos[j].x, game->snakes[i].pos[j].y);
         }
@@ -168,8 +168,8 @@ bool protocol_recieve_state(const char *buffer, struct SnakeGame *game) {
     }
     game->snake_num = buf_snake_num;
     for (size_t i = 0; i < game->snake_num; i++) {
-        if (sscanf(bufpos, "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[%n", &game->snakes[i].len,
-               &game->snakes[i].prev_dir, &game->snakes[i].dir, &buf_advance) != 3) {
+        if (sscanf(bufpos, "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_died_at=%hu\nsnake_pos=[%n", &game->snakes[i].len,
+               &game->snakes[i].prev_dir, &game->snakes[i].dir, &game->snakes[i].died_at, &buf_advance) != 4) {
             return false;
         }
         bufpos += buf_advance;

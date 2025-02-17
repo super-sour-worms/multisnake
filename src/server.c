@@ -1,5 +1,5 @@
 #define SERVER_BACKLOG 16
-#define TARGET_LOBBY_SYNC_TIME 1
+#define TARGET_LOBBY_SYNC_TIME 0.5
 #define TARGET_SYNC_TIME 0.25
 
 #include <time.h>

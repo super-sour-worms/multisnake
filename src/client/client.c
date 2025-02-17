@@ -22,7 +22,7 @@
 
 void config_init(struct AppConfig *config) {
     *config = (struct AppConfig) {
-        .target_ping_time = 5,
+        .target_ping_time = 2,
         .target_time_sync_time = 0.5,
         .name = "player name placeholder",
     };

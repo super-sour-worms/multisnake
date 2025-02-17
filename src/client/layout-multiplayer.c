@@ -68,12 +68,14 @@ void app_multiplayer_draw_game(struct App *self) {
             float perc = (float) j / (game.snakes[i].len - 1);
             Clay_Color seg_color;
             if (self->multiplayer.self_id == i) {
-                seg_color = color_interpolate((Clay_Color) {0, 56, 168, 255}, (Clay_Color) {214, 2, 112, 255}, perc);
+                seg_color =
+                    color_interpolate((Clay_Color) { 164, 145, 211, 255 }, (Clay_Color) { 96, 214, 92, 255 }, perc);
             } else {
-                seg_color = color_interpolate((Clay_Color) {168, 56, 0, 255}, (Clay_Color) {112, 2, 214, 255}, perc);
+                seg_color =
+                    color_interpolate((Clay_Color) { 0, 56, 168, 255 }, (Clay_Color) { 255, 185, 151, 255 }, perc);
             }
             if (game.snakes[i].died_at != 0) {
-                seg_color = color_brighter(seg_color, 0.25);
+                seg_color = color_brighter(seg_color, -0.25);
             }
             Rectangle rect = app_multiplayer_get_cell_rect(game.snakes[i].pos[j], offset, cell_size);
             rect.x -= 1;

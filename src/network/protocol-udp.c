@@ -595,7 +595,7 @@ void protocol_history_predict_tick(struct History *hist) {
                 }
                 break;
             case SCET_DIED:
-                if (hist->state.tick == event->died.tick) {
+                if (event->died.tick >= hist->state.tick) {
                     hist->state.snakes[event->died.snake_id].died_at = event->died.tick;
                 }
                 break;
@@ -604,7 +604,6 @@ void protocol_history_predict_tick(struct History *hist) {
         }
     }
     for (size_t i = 0; i < hist->state.snake_num; i++) {
-        // printf("snake %zu died at %d\n", i, hist->state.snakes[i].died_at);
         if (hist->state.snakes[i].died_at != 0) {
             continue;
         }

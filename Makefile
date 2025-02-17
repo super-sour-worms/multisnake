@@ -37,9 +37,9 @@ bin/server.exe: $(server_sources) bin/
 	$(nt_compiler) -lm $< $(release_flags) $(nt_flags) -o $@
 
 client_run: bin/client_debug
-	$<
+	cd bin && ./client_debug
 client_nt_run: bin/client_debug.exe
-	wine $<
+	cd bin && wine client_debug.exe
 server_run: bin/server_debug
 	$<
 server_nt_run: bin/server_debug.exe
