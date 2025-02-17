@@ -26,7 +26,6 @@ void app_main_menu_button_actions(Clay_ElementId id, intptr_t usr_data) {
         socks_udp_allow_broadcast(sock);
         socks_set_nonblocking(sock);
         app_init_server_search(app, sock);
-        printf("multi!\n");
     } else if (id.id == CLAY_ID("button-settings").id) {
         printf("settings!\n");
     } else if (id.id == CLAY_ID("button-exit").id) {

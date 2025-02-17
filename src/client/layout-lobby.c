@@ -48,7 +48,6 @@ bool app_lobby_recieve_state(const char *message, struct AppLobby *lobby) {
     if (clients_num_buf != lobby->clients_num) {
         lobby->clients_num = clients_num_buf;
         lobby->clients = realloc(lobby->clients, lobby->clients_num * sizeof(struct AppLobbyClient));
-        printf("clients realloc\n");
     }
     for (size_t i = 0; i < lobby->clients_num; i++) {
         char *next_line = strstr(bufpos, "\n");

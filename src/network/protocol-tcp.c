@@ -28,7 +28,6 @@ struct TCPBuffer protocol_tcp_buffer_new(int sock) {
 void protocol_tcp_buffer_destroy(struct TCPBuffer *buf) {
     if (!buf->dead) {
         buf->dead = true;
-        printf("protocol_tcp_buffer_destroy(): freeing %p\n", buf->start);
         free(buf->start);
         socks_tcp_destroy(buf->sock);
     }
@@ -37,9 +36,7 @@ void protocol_tcp_buffer_destroy(struct TCPBuffer *buf) {
 void protocol_tcp_buffer_realloc(struct TCPBuffer *buf, size_t size) {
     ptrdiff_t write_advance = (intptr_t) buf->write_pos - (intptr_t) buf->read_pos;
     char *new_start = malloc(size);
-    printf("protocol_tcp_buffer_realloc(): allocating %p\n", new_start);
     memcpy(new_start, buf->read_pos, write_advance);
-    printf("protocol_tcp_buffer_realloc(): freeing %p\n", buf->start);
     free(buf->start);
     *buf = (struct TCPBuffer) {
         .sock = buf->sock,
