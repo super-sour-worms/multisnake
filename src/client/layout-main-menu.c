@@ -23,6 +23,10 @@ void app_main_menu_button_actions(Clay_ElementId id, intptr_t usr_data) {
         printf("single!\n");
     } else if (id.id == CLAY_ID("button-multiplayer").id) {
         int sock = socks_udp_new(0);
+        if (sock < 0) {
+            fprintf(stderr, "app_main_menu_button_actions(): failed to create udp socket\n");
+            return;
+        }
         socks_udp_allow_broadcast(sock);
         socks_set_nonblocking(sock);
         app_init_server_search(app, sock);

@@ -124,6 +124,7 @@ void app_mainloop(struct App *self) {
 }
 
 int main() {
+    socks_init();
     Clay_Raylib_Initialize(1080, 720, "snake", FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI | FLAG_MSAA_4X_HINT
                                                | FLAG_VSYNC_HINT);
     uint64_t clay_min_memory = Clay_MinMemorySize();
@@ -143,5 +144,6 @@ int main() {
     Clay_SetMeasureTextFunction(Raylib_MeasureText, self.fonts);
     Clay_SetPointerState((Clay_Vector2) { 0, 0 }, false);
     app_mainloop(&self);
+    socks_destroy();
     return 0;
 }

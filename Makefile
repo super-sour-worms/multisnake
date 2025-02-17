@@ -32,9 +32,9 @@ bin/server_debug: $(server_sources) bin/
 bin/server: $(server_sources) bin/
 	$(unix_compiler) -lm $< $(release_flags) -o $@
 bin/server_debug.exe: $(server_sources) bin/
-	$(nt_compiler) $ -lm< $(debug_flags) $(nt_flags) -o $@
+	$(nt_compiler) -lm $< $(debug_flags) $(nt_flags) -o $@
 bin/server.exe: $(server_sources) bin/
-	$(nt_compiler) $ -lm< $(release_flags) $(nt_flags) -o $@
+	$(nt_compiler) -lm $< $(release_flags) $(nt_flags) -o $@
 
 client_run: bin/client_debug
 	$<
