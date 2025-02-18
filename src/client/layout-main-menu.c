@@ -31,7 +31,7 @@ void app_main_menu_button_actions(Clay_ElementId id, intptr_t usr_data) {
         socks_set_nonblocking(sock);
         app_init_server_search(app, sock);
     } else if (id.id == CLAY_ID("button-settings").id) {
-        printf("settings!\n");
+        app_init_settings(app);
     } else if (id.id == CLAY_ID("button-exit").id) {
         app_init_exit(app);
     } else {

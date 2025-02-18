@@ -1,7 +1,3 @@
-#define SERVER_BACKLOG 16
-#define TARGET_LOBBY_SYNC_TIME 0.5
-#define TARGET_SYNC_TIME 0.25
-
 #include <time.h>
 
 #define MAIN
@@ -9,6 +5,12 @@
 #include "snake.c"
 #include "network/protocol-udp.c"
 #include "network/protocol-tcp.c"
+
+
+#define SERVER_BACKLOG 16
+#define TARGET_LOBBY_SYNC_TIME 0.5
+#define TARGET_SYNC_TIME 0.25
+
 
 
 struct ServerSideGame {
@@ -174,6 +176,16 @@ void server_update_game(struct Server *server) {
 }
 
 
+void server_process_command(struct Server *self) {
+    char buf[64];
+    #if PLATFORM == PLATFORM_UNIX
+        if (scanf("%s", buf) > 0) {
+            // printf("command: %s\n", buf);
+        }
+    #else
+    #endif
+}
+
 int main() {
     srand(time(NULL));
     socks_init();
@@ -197,7 +209,13 @@ int main() {
     socks_set_nonblocking(server.udp_socket);
     socks_set_nonblocking(server.tcp_socket);
     socks_udp_allow_broadcast(server.udp_socket);
+
+    #if PLATFORM == PLATFORM_UNIX
+        fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL, 0) | O_NONBLOCK);
+    #endif
+
     while (true) {
+        server_process_command(&server);
         // TCP socket
         struct Connection conn;
         conn.handle = socks_tcp_server_accept(server.tcp_socket, &conn.addr);

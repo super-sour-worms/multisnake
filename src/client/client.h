@@ -30,6 +30,10 @@ struct AppMainMenu {
     ssize_t active_button;
 };
 
+struct AppSettings {
+    char name_field[32];
+};
+
 struct AppServerSearch {
     int udp_socket;
     size_t responses_number;
@@ -74,6 +78,7 @@ struct AppResults {
 struct App {
     enum AppType {
         AT_MAIN_MENU,
+        AT_SETTINGS,
         AT_SERVER_SEARCH,
         AT_LOBBY,
         AT_MULTIPLAYER,
@@ -84,6 +89,7 @@ struct App {
     Font fonts[3];
     struct AppConfig config;
     struct AppMainMenu main_menu;
+    struct AppSettings settings;
     struct AppServerSearch server_search;
     struct AppLobby lobby;
     struct AppMultiplayer multiplayer;
@@ -92,6 +98,7 @@ struct App {
 
 
 void app_init_main_menu(struct App *);
+void app_init_settings(struct App *);
 void app_init_server_search(struct App *, int);
 void app_init_lobby(struct App *, int, struct AppServer, size_t);
 void app_init_multiplayer(struct App *, int, struct AppServer, size_t, struct SnakeGame, char *);

@@ -10,6 +10,7 @@
 #define CLAY_IMPLEMENTATION
 #include "../../deps/clay/clay.h"
 #include "../../deps/clay/clay_renderer_raylib.c"
+#include "../../deps/tomlc99/toml.h"
 
 
 #define MAIN
@@ -20,12 +21,30 @@
 #include "client.h"
 
 
-void config_init(struct AppConfig *config) {
-    *config = (struct AppConfig) {
-        .target_ping_time = 2,
-        .target_time_sync_time = 0.5,
-        .name = "player name placeholder",
-    };
+void app_config_read(struct AppConfig *config) {
+    config->target_ping_time = 2;
+    config->target_time_sync_time = 0.5;
+    strcpy(config->name, "player-no-name-placeholder");
+
+    FILE *fp = fopen("../client-settings.toml", "r");
+    if (fp == NULL) {
+        perror("failed to open ../client-settings.toml");
+        return;
+    }
+    char errbuf[256];
+    toml_table_t *conf_table = toml_parse_file(fp, errbuf, sizeof(errbuf));
+    fclose(fp);
+    toml_datum_t name = toml_string_in(conf_table, "name");
+    if (name.ok) {
+        if (strlen(name.u.s) > 31) {
+            fprintf(stderr, "self name is too long\n");
+            strcpy(config->name, "too-long-name-placeholder");
+        } else {
+            strcpy(config->name, name.u.s);
+        }
+    }
+    free(name.u.s);
+    toml_free(conf_table);
 }
 
 
@@ -33,6 +52,13 @@ void app_init_main_menu(struct App *self) {
     self->type = AT_MAIN_MENU;
     self->main_menu = (struct AppMainMenu) {
         .active_button = -1,
+    };
+}
+
+void app_init_settings(struct App *self) {
+    self->type = AT_SETTINGS;
+    self->settings = (struct AppSettings) {
+        .name_field = "",
     };
 }
 
@@ -90,6 +116,7 @@ void app_init_exit(struct App *self) {
 
 #include "ui.c"
 #include "layout-main-menu.c"
+#include "layout-settings.c"
 #include "layout-server-search.c"
 #include "layout-lobby.c"
 #include "layout-multiplayer.c"
@@ -106,6 +133,9 @@ void app_mainloop(struct App *self) {
         switch (self->type) {
             case AT_MAIN_MENU:
                 app_update_as_main_menu(self);
+                break;
+            case AT_SETTINGS:
+                app_update_as_settings(self);
                 break;
             case AT_SERVER_SEARCH:
                 app_update_as_server_search(self);
@@ -168,7 +198,7 @@ int main(int argc, char **argv) {
     Clay_Initialize(clay_arena, (Clay_Dimensions) { GetScreenWidth(), GetScreenHeight() }, clay_error_handler);
 
     struct App self;
-    config_init(&self.config);
+    app_config_read(&self.config);
     self.fonts[FONT_ID_MAIN16] = LoadFontEx("../resources/good-matcha-font/good-matcha.otf", 16, NULL, 0);
     SetTextureFilter(self.fonts[FONT_ID_MAIN16].texture, TEXTURE_FILTER_TRILINEAR);
     self.fonts[FONT_ID_MAIN32] = LoadFontEx("../resources/good-matcha-font/good-matcha.otf", 32, NULL, 0);
