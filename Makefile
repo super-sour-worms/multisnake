@@ -9,7 +9,9 @@ nt_compiler = x86_64-w64-mingw32-gcc
 
 nt_flags = -lws2_32 -liphlpapi -static
 
-all: bin/client bin/server bin/client.exe bin/server.exe
+all: linux windows
+linux: bin/client bin/server
+windows: bin/client.exe bin/server.exe
 
 bin/:
 	mkdir -p bin
