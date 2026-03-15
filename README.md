@@ -11,13 +11,12 @@ protocol for Server-Client communication that uses both UDP and TCP for transpor
 | Build for Windows      | `make windows` |
 
 ## Dependencies
-Linux: clang
+Linux: clang  
 Windows: mingw32
 
 ## Project status
-Migration to protobuf has started in the development branch.
-The development branch is a rewrite of the server and client's network code, it also introduces protobuf instead of a
-custom application level protocol. Still WIP.
+Migration to protobuf has started in the development branch. The development branch is a rewrite of the server and
+client's network code, it also introduces protobuf instead of a custom application level protocol. Still WIP.
 
 ## Known issues
 - When clients disconnect not in the reverse order they connected in, game starts having issues with identifing clients.
