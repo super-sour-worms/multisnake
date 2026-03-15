@@ -17,7 +17,7 @@
     #include <errno.h>
 #else
     #include <stdint.h>
-    // i will never support windows i will never support windows i will never support windows i will never support win
+    // i will never support windows i will never support windows i will never support windows i will never support wind
     #define NOGDICAPMASKS
     #define NOVIRTUALKEYCODES
     #define NOWINMESSAGES
@@ -96,6 +96,14 @@ void socks_destroy() {
 }
 
 // Address
+bool socks_address_from_socket(const int handle, struct sockaddr_in *addr) {
+    socklen_t len = sizeof(struct sockaddr_in);
+    if (getsockname(handle, (struct sockaddr *) addr, &len) < 0) {
+        return false;
+    }
+    return true;
+}
+
 struct sockaddr_in socks_address_from_ip4(const uint32_t addr, const uint16_t port) {
     return (struct sockaddr_in) {
         .sin_family = AF_INET,
@@ -104,7 +112,7 @@ struct sockaddr_in socks_address_from_ip4(const uint32_t addr, const uint16_t po
     };
 }
 
-uint32_t socks_address_get_ip4_int(const struct sockaddr_in addr) {
+uint32_t socks_address_ip4_as_int(const struct sockaddr_in addr) {
     if (addr.sin_family != AF_INET) {
         fprintf(stderr, "socks.c: socks_address_get_ip4_int(): address is not IPv4\n");
         return 0;
@@ -112,7 +120,7 @@ uint32_t socks_address_get_ip4_int(const struct sockaddr_in addr) {
     return ntohl(addr.sin_addr.s_addr);
 }
 
-bool socks_address_get_ip4_str(const struct sockaddr_in addr, char *dest) {
+bool socks_address_ip4_as_str(const struct sockaddr_in addr, char *dest) {
     if (addr.sin_family != AF_INET) {
         fprintf(stderr, "socks.c: socks_address_get_ip4_str(): address is not IPv4\n");
         return false;
@@ -126,7 +134,11 @@ bool socks_address_ip4_from_str(const char *src, struct sockaddr_in *dst) {
     if (dst == NULL) {
         dst = &dst_struct;
     }
-    return inet_pton(AF_INET, src, dst);
+    int ret = inet_pton(AF_INET, src, dst);
+    if (ret == -1) {
+        printf("socks.c: socks_address_ip4_from_str()");
+    }
+    return ret == 1;
 }
 
 uint16_t socks_address_get_port(const struct sockaddr_in addr) {
@@ -169,7 +181,6 @@ bool socks_set_nonblocking(const int handle) {
     #endif
 }
 
-
 // TCP
 struct Connection {
     int handle;
@@ -184,7 +195,7 @@ struct PacketData {
 bool socks_tcp_destroy(int);
 
 int socks_tcp_server_new(const uint16_t port, const int backlog) {
-    int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    uint64_t handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     #if PLATFORM == PLATFORM_UNIX
         if (handle < 0) {
             perror("socks.c: socks_tcp_server_new(): failed to create socket");
@@ -241,7 +252,7 @@ int socks_tcp_server_accept(int handle, struct sockaddr_in *addr) {
 }
 
 int socks_tcp_client_new(const struct sockaddr_in address) {
-    int handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    uint64_t handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     #if PLATFORM == PLATFORM_UNIX
         if (handle <= 0) {
             perror("socks.c: socks_tcp_client_new(): failed to create socket");
@@ -345,7 +356,7 @@ struct Packet {
 bool socks_udp_destroy(int);
 
 int socks_udp_new(const uint16_t port) {
-    int handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    uint64_t handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     #if PLATFORM == PLATFORM_UNIX
         if (handle < 0) {
             perror("socks.c: socks_udp_new(): failed to create socket");
@@ -465,7 +476,8 @@ bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketDat
             }
             struct sockaddr_in *curr_addr_in = (struct sockaddr_in *) curr_address->ifa_addr;
             packet.addr = *curr_addr_in;
-            packet.addr.sin_addr.s_addr |= ~curr_addr_in->sin_addr.s_addr;
+            struct sockaddr_in *netmask = (struct sockaddr_in *) curr_address->ifa_netmask;
+            packet.addr.sin_addr.s_addr |= ~netmask->sin_addr.s_addr;
             packet.addr.sin_port = htons(port);
             if (!socks_udp_send(handle, &packet)) {
                 success = false;
@@ -506,8 +518,6 @@ bool socks_udp_broadcast(const int handle, uint16_t port, const struct PacketDat
                 if (!socks_udp_send(handle, &packet)) {
                     success = false;
                 }
-                char ip_str[32];
-                socks_address_get_ip4_str(packet.addr, ip_str);
             }
         }
         free(adapters);

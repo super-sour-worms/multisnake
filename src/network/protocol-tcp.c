@@ -1,8 +1,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
-// #include "socks.c" // DEBUG
-// #include "../snake.c" // DEBUG
+#include <stdbool.h>
+#ifndef MAIN
+    #define MAIN
+    #include "socks.c"
+    #include "../snake.c"
+#endif
 
 
 struct TCPBuffer {
@@ -30,10 +34,10 @@ void protocol_tcp_buffer_destroy(struct TCPBuffer *buf) {
 }
 
 void protocol_tcp_buffer_realloc(struct TCPBuffer *buf, size_t size) {
-    void *new_start = malloc(size);
-    memcpy(new_start, buf->read_pos, buf->write_pos - buf->read_pos);
-    free(buf->start);
     ptrdiff_t write_advance = (intptr_t) buf->write_pos - (intptr_t) buf->read_pos;
+    char *new_start = malloc(size);
+    memcpy(new_start, buf->read_pos, write_advance);
+    free(buf->start);
     *buf = (struct TCPBuffer) {
         .sock = buf->sock,
         .dead = false,
@@ -42,6 +46,7 @@ void protocol_tcp_buffer_realloc(struct TCPBuffer *buf, size_t size) {
         .read_pos = new_start,
         .write_pos = (char *) ((intptr_t) new_start + write_advance),
     };
+    buf->start = new_start;
 }
 
 void protocol_tcp_buffer_write(struct TCPBuffer *buf, void *data, size_t data_len) {
@@ -88,14 +93,15 @@ char *protocol_tcp_buffer_get_message(struct TCPBuffer *buf) {
 struct ServerClient {
     struct TCPBuffer client_tcp_buffer;
     struct sockaddr_in client_udp_addr;
+    char name[32];
     bool ready;
 };
 
 bool protocol_send_lobby_state(size_t client_num, const struct ServerClient *clients, int tcp_socket) {
     char buffer[2048];
-    sprintf(buffer, "clients_num=%zu\nclient_names=[\n", client_num);
+    sprintf(buffer, "lobby_sync:\nclients_num=%zu\nclient_names=[\n", client_num);
     for (size_t i = 0; i < client_num; i++) {
-        sprintf(buffer + strlen(buffer), "%s\n", "player name placeholder");
+        sprintf(buffer + strlen(buffer), "%s\n", clients[i].name);
     }
     sprintf(buffer + strlen(buffer), "]\nclients_ready=[\n");
     for (size_t i = 0; i < client_num; i++) {
@@ -118,8 +124,8 @@ bool protocol_send_state(const struct SnakeGame *game, int tcp_socket) {
     sprintf(buffer, "sync:\ntick=%u\nworldsize=(%u %u)\nsnake_num=%zu\nsnakes=[\n", game->tick, game->world_size.x,
             game->world_size.y, game->snake_num);
     for (size_t i = 0; i < game->snake_num; i++) {
-        sprintf(buffer + strlen(buffer), "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[",
-                game->snakes[i].len, game->snakes[i].prev_dir, game->snakes[i].dir);
+        sprintf(buffer + strlen(buffer), "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_died_at=%hu\nsnake_pos=[",
+                game->snakes[i].len, game->snakes[i].prev_dir, game->snakes[i].dir, game->snakes[i].died_at);
         for (size_t j = 0; j < game->snakes[i].len; j++) {
             sprintf(buffer + strlen(buffer), "(%d %d), ", game->snakes[i].pos[j].x, game->snakes[i].pos[j].y);
         }
@@ -162,8 +168,8 @@ bool protocol_recieve_state(const char *buffer, struct SnakeGame *game) {
     }
     game->snake_num = buf_snake_num;
     for (size_t i = 0; i < game->snake_num; i++) {
-        if (sscanf(bufpos, "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_pos=[%n", &game->snakes[i].len,
-               &game->snakes[i].prev_dir, &game->snakes[i].dir, &buf_advance) != 3) {
+        if (sscanf(bufpos, "snake_len=%zu\nsnake_prev_dir=%u\nsnake_dir=%u\nsnake_died_at=%hu\nsnake_pos=[%n", &game->snakes[i].len,
+               &game->snakes[i].prev_dir, &game->snakes[i].dir, &game->snakes[i].died_at, &buf_advance) != 4) {
             return false;
         }
         bufpos += buf_advance;

@@ -1,11 +1,15 @@
-#define PROTOCOL_VERSION 2
+#define PROTOCOL_VERSION (int8_t) 3
 #define SERVER_PORT 7413
 
 
-#include <stddef.h>
 #include <string.h>
-// #include "socks.c" // DEBUG
-// #include "../snake.c" // DEBUG
+#include <math.h>
+#include <stddef.h>
+#ifndef MAIN
+    #define MAIN
+    #include "socks.c"
+    #include "../snake.c"
+#endif
 
 
 // Serialization
@@ -71,25 +75,44 @@ void apple_deserialize(const char *src, struct Apple *dst) {
     dst->color = src[4];
 }
 
+void time_serialize(double time, char *dest) {
+    uint32_t whole_secs = floor(time);
+    uint32_t nano_secs = (time - floor(time)) * 1e9;
+    *(uint32_t *) &dest[0] = whole_secs;
+    *(uint32_t *) &dest[4] = nano_secs;
+}
+
+void time_deserialize(const char *src, double *dest) {
+    *dest = *(uint32_t *) &src[0];
+    *dest += *(uint32_t *) &src[4] / 1e9;
+}
+
 
 // Client to Server
 enum CtSEventType {
     CSET_INVALID,       // 0x??
     CSET_SERVER_SEARCH, // 0x00
     CSET_READY,         // 0x10
-    CSET_CHANGE_DIR,    // 0x20
+    CSET_TIME_SYNC_REQ, // 0x20
+    CSET_CHANGE_DIR,    // 0x21
 };
 
 struct CtSEvent {
     struct sockaddr_in address;
     enum CtSEventType type;
     union {
-        struct CtSEventChangeDir {
-            enum Dir dir;
-        } change_dir;
+        struct CtSEventServerSearch {
+            double time;
+        } server_search;
         struct CtSEventReady {
             bool ready;
         } ready;
+        struct CtSEventTimeSyncRequest {
+            double time;
+        } time_sync_request;
+        struct CtSEventChangeDir {
+            enum Dir dir;
+        } change_dir;
     };
 };
 
@@ -100,7 +123,8 @@ bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketDat
     switch (event.type) {
         case CSET_SERVER_SEARCH: // 0x00
             data->buf[1] = 0x00;
-            data->buf_len = 2;
+            time_serialize(event.server_search.time, &data->buf[2]);
+            data->buf_len = 10;
             break;
         case CSET_READY: // 0x10
             if (event.ready.ready != false && event.ready.ready != true) {
@@ -110,8 +134,13 @@ bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketDat
             data->buf[2] = event.ready.ready;
             data->buf_len = 3;
             break;
-        case CSET_CHANGE_DIR: // 0x20
+        case CSET_TIME_SYNC_REQ: // 0x20
             data->buf[1] = 0x20;
+            time_serialize(event.time_sync_request.time, &data->buf[2]);
+            data->buf_len = 10;
+            break;
+        case CSET_CHANGE_DIR: // 0x21
+            data->buf[1] = 0x21;
             if (!dir_serialize(event.change_dir.dir, &data->buf[2])) {
                 return false;
             }
@@ -127,11 +156,15 @@ bool protocol_cts_serialize_packet(const struct CtSEvent event, struct PacketDat
 bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEvent *event) {
     event->address = packet->addr;
     event->type = CSET_INVALID;
-    if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
+    if (packet->data.buf_len < 2 || (int8_t) packet->data.buf[0] != PROTOCOL_VERSION) {
         return false;
     }
     switch (packet->data.buf[1]) {
         case 0x00: // Server Search
+            if (packet->data.buf_len < 10) {
+                return false;
+            }
+            time_deserialize(&packet->data.buf[2], &event->server_search.time);
             event->type = CSET_SERVER_SEARCH;
             break;
         case 0x10: // Ready
@@ -144,7 +177,14 @@ bool protocol_cts_deserialize_packet(const struct Packet *packet, struct CtSEven
             event->ready.ready = packet->data.buf[2];
             event->type = CSET_READY;
             break;
-        case 0x20: // Change Direction
+        case 0x20: // Time Sync Request
+            if (packet->data.buf_len < 10) {
+                return false;
+            }
+            time_deserialize(&packet->data.buf[2], &event->time_sync_request.time);
+            event->type = CSET_TIME_SYNC_REQ;
+            break;
+        case 0x21: // Change Direction
             if (packet->data.buf_len < 3) {
                 return false;
             }
@@ -199,14 +239,18 @@ bool protocol_cts_recieve_event(int sock, struct CtSEvent *event) {
 // Server to Client
 enum StCEventType {
     SCET_INVALID,        // 0x??
+
     SCET_IDENTIFICATION, // 0x00
     SCET_ACCEPT,         // 0x01
+
     SCET_CONNECTED,      // 0x10
     SCET_READY,          // 0x11
+
     SCET_TICK_SYNC,      // 0x20
     SCET_DIR_CHANGED,    // 0x21
     SCET_APPLE_EATEN,    // 0x22
     SCET_DIED,           // 0x23
+    SCET_ENDING_GAME,    // 0x24
 };
 
 struct StCEvent {
@@ -216,10 +260,13 @@ struct StCEvent {
         struct StCEventIdentification {
             char name[32];
             uint32_t id;
+            uint8_t players_num;
+            double time;
         } identification;
         struct StCEventAccept {
             uint8_t id;
         } accept;
+
         struct StCEventConnected {
             char name[32];
             size_t id;
@@ -228,9 +275,12 @@ struct StCEvent {
             bool ready;
             uint8_t id;
         } ready;
-        struct StCEventSync {
+
+        struct StCEventTimeSync {
             uint16_t tick;
-        } sync;
+            double req_time;
+            double time_since_tick;
+        } time_sync;
         struct StCEventDirChanged {
             enum Dir dir;
             uint8_t snake_id;
@@ -243,8 +293,16 @@ struct StCEvent {
             struct Apple new_apple;
         } apple_eaten;
         struct StCEventDied {
+            uint16_t tick;
             uint8_t snake_id;
         } died;
+        struct StCEventEndingGame {
+            uint8_t players_num;
+            struct {
+                uint8_t length;
+                uint8_t ticks_lived;
+            } players[126];
+        } ending_game;
     };
 };
 
@@ -257,7 +315,9 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             memcpy(&data->buf[2], event.identification.name, 32);
             data->buf[33] = '\0';
             *(uint32_t *) &data->buf[34] = htonl(event.identification.id);
-            data->buf_len = 42;
+            time_serialize(event.identification.time, &data->buf[42]);
+            data->buf[50] = event.identification.players_num;
+            data->buf_len = 51;
             break;
         case SCET_ACCEPT: // 0x01
             data->buf[1] = 0x01;
@@ -282,8 +342,10 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             break;
         case SCET_TICK_SYNC: // 0x20
             data->buf[1] = 0x20;
-            *(uint16_t *) &data->buf[2] = htons(event.sync.tick);
-            data->buf_len = 4;
+            *(uint16_t *) &data->buf[2] = htons(event.time_sync.tick);
+            time_serialize(event.time_sync.req_time, &data->buf[4]);
+            time_serialize(event.time_sync.time_since_tick, &data->buf[12]);
+            data->buf_len = 20;
             break;
         case SCET_DIR_CHANGED: // 0x21
             data->buf[1] = 0x21;
@@ -304,8 +366,18 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
             break;
         case SCET_DIED: // 0x23
             data->buf[1] = 0x23;
-            data->buf[2] = event.died.snake_id;
-            data->buf_len = 3;
+            *(uint16_t *) &data->buf[2] = htons(event.died.tick);
+            data->buf[4] = event.died.snake_id;
+            data->buf_len = 5;
+            break;
+        case SCET_ENDING_GAME: // 0x24
+            data->buf[1] = 0x24;
+            data->buf[2] = event.ending_game.players_num;
+            for (uint8_t i = 0; i < event.ending_game.players_num; i++) {
+                data->buf[3 + (2 * i)] = event.ending_game.players[i].length;
+                data->buf[4 + (2 * i)] = event.ending_game.players[i].ticks_lived;
+            }
+            data->buf_len = 3 + (2 * event.ending_game.players_num);
             break;
         default:
             return false;
@@ -316,17 +388,19 @@ bool protocol_stc_serialize_packet(const struct StCEvent event, struct PacketDat
 bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEvent *event) {
     event->address = packet->addr;
     event->type = SCET_INVALID;
-    if (packet->data.buf_len < 2 || packet->data.buf[0] != PROTOCOL_VERSION) {
+    if (packet->data.buf_len < 2 || (int8_t) packet->data.buf[0] != PROTOCOL_VERSION) {
         return false;
     }
     switch (packet->data.buf[1]) {
         case 0x00: // Identification
-            if (packet->data.buf_len < 42) {
+            if (packet->data.buf_len < 51) {
                 return false;
             }
             memcpy(event->identification.name, &packet->data.buf[2], 32);
             event->identification.name[31] = '\0';
             event->identification.id = htonl(*(uint32_t *) &packet->data.buf[34]);
+            time_deserialize(&packet->data.buf[42], &event->identification.time);
+            event->identification.players_num = packet->data.buf[50];
             event->type = SCET_IDENTIFICATION;
             break;
         case 0x01: // Accept
@@ -357,10 +431,12 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             event->type = SCET_READY;
             break;
         case 0x20: // Tick Sync
-            if (packet->data.buf_len < 4) {
+            if (packet->data.buf_len < 20) {
                 return false;
             }
-            event->sync.tick = htons(*(uint16_t *) &packet->data.buf[2]);
+            event->time_sync.tick = htons(*(uint16_t *) &packet->data.buf[2]);
+            time_deserialize(&packet->data.buf[4], &event->time_sync.req_time);
+            time_deserialize(&packet->data.buf[12], &event->time_sync.time_since_tick);
             event->type = SCET_TICK_SYNC;
             break;
         case 0x21: // Dir Changed
@@ -385,11 +461,26 @@ bool protocol_stc_deserialize_packet(const struct Packet *packet, struct StCEven
             event->type = SCET_APPLE_EATEN;
             break;
         case 0x23: // Died
+            if (packet->data.buf_len < 5) {
+                return false;
+            }
+            event->died.tick = ntohs(*(uint16_t *) &packet->data.buf[2]);
+            event->died.snake_id = packet->data.buf[4];
+            event->type = SCET_DIED;
+            break;
+        case 0x24: // Ending Game
             if (packet->data.buf_len < 3) {
                 return false;
             }
-            event->died.snake_id = packet->data.buf[2];
-            event->type = SCET_DIED;
+            event->ending_game.players_num = packet->data.buf[2];
+            if (packet->data.buf_len < 3 + (2 * event->ending_game.players_num)) {
+                return false;
+            }
+            for (uint8_t i = 0; i < event->ending_game.players_num; i++) {
+                event->ending_game.players[i].length = packet->data.buf[3 + (2 * i)];
+                event->ending_game.players[i].ticks_lived = packet->data.buf[4 + (2 * i)];
+            }
+            event->type = SCET_ENDING_GAME;
             break;
         default:
             return false;
@@ -463,6 +554,12 @@ void protocol_history_realloc(struct History *hist, size_t new_capacity) {
                     new_num += 1;
                 }
                 break;
+            case SCET_DIED:
+                if (event->died.tick >= hist->state.tick) {
+                    new_array[new_num] = *event;
+                    new_num += 1;
+                }
+                break;
             default:
                 break;
         }
@@ -483,17 +580,23 @@ void protocol_history_add_event(struct History *hist, struct StCEvent *event) {
 
 void protocol_history_predict_tick(struct History *hist) {
     for (size_t i = 0; i < hist->event_num; i++) {
-        switch (hist->events[i].type) {
+        struct StCEvent *event = &hist->events[i];
+        switch (event->type) {
             case SCET_DIR_CHANGED:
-                if (hist->state.tick == hist->events[i].dir_changed.tick) {
-                    snake_update_dir(&hist->state.snakes[hist->events[i].dir_changed.snake_id],
-                                     hist->events[i].dir_changed.dir);
+                if (hist->state.tick == event->dir_changed.tick) {
+                    snake_update_dir(&hist->state.snakes[event->dir_changed.snake_id],
+                                     event->dir_changed.dir);
                 }
                 break;
             case SCET_APPLE_EATEN:
-                if (hist->state.tick == hist->events[i].apple_eaten.tick) {
-                    hist->state.apples[hist->events[i].apple_eaten.apple_id] = hist->events[i].apple_eaten.new_apple;
+                if (hist->state.tick == event->apple_eaten.tick) {
+                    hist->state.apples[event->apple_eaten.apple_id] = event->apple_eaten.new_apple;
                     // snake_make_longer(&hist->state.snakes[hist->events[i].apple_eaten.snake_id]);
+                }
+                break;
+            case SCET_DIED:
+                if (event->died.tick >= hist->state.tick) {
+                    hist->state.snakes[event->died.snake_id].died_at = event->died.tick;
                 }
                 break;
             default:
@@ -501,6 +604,9 @@ void protocol_history_predict_tick(struct History *hist) {
         }
     }
     for (size_t i = 0; i < hist->state.snake_num; i++) {
+        if (hist->state.snakes[i].died_at != 0) {
+            continue;
+        }
         snake_move(&hist->state.snakes[i]);
         for (size_t j = 0; j < hist->state.apple_num; j++) {
             if (vec2i16_eq(&hist->state.snakes[i].pos[0], &hist->state.apples[j].pos)) {
